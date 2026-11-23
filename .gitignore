@@ -1,0 +1,15 @@
+# Local configuration and credentials
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Dependencies and generated files
+node_modules/
+dist/
+*.tsbuildinfo
+.impeccable/
+*.log
+
+# Local archive may contain configuration files
+/frontend.rar
