@@ -13,7 +13,7 @@ import ExternalPartForm, {
 } from './components/ExternalPartForm'
 import { buildQuotationRows, computeQuotationTotals } from './utils/quotationRows'
 import { generateQuotationNote } from './utils/quotationNoteTemplate'
-import type { Project } from './types/QuoteItem'
+import type { Project, Vessel } from './types/QuoteItem'
 import ComboInput from './components/ComboInput'
 import {
   customerShippingForQuotation,
@@ -122,6 +122,9 @@ function App() {
   const [quotationDate, setQuotationDate] = useState(bangkokToday)
   const [projects, setProjects] = useState<Project[]>([])
   const [selectedProjectId, setSelectedProjectId] = useState('')
+  const [vessels, setVessels] = useState<Vessel[]>([])
+  const [selectedVesselId, setSelectedVesselId] = useState('')
+  const [vesselName, setVesselName] = useState('')
   const [clients, setClients] = useState<ClientPickerOption[] | null>(null)
   const [quotationNo, setQuotationNo] = useState('')
   const [quotationId, setQuotationId] = useState<string | null>(null)
@@ -375,6 +378,7 @@ function App() {
         const quotation = data.quotation
         const customer = data.customer
         const project = data.project
+        const vessel = data.vessel
 
         setCompanyId(quotation.company_id || quotation.companyId || '')
         setQuotationNo(quotation.number || '')
@@ -383,6 +387,8 @@ function App() {
         setClientId(customer?.id || quotation.client_id || null)
         setProjectName(project?.name || '')
         setSelectedProjectId(project?.id || '')
+        setVesselName(vessel?.name || '')
+        setSelectedVesselId(vessel?.id || '')
         setJobDescription(quotation.description || '')
         setLocation(quotation.location || '')
         setDiscountPercent(Number(quotation.discount_value || 0))
@@ -534,6 +540,17 @@ function App() {
   }, [loggedIn])
 
   useEffect(() => {
+    if (api.mode === 'ems' && !loggedIn) return
+
+    api
+      .listVessels()
+      .then((data) => setVessels(data as Vessel[]))
+      .catch((error) => {
+        console.error('Failed to load vessels:', error)
+      })
+  }, [loggedIn])
+
+  useEffect(() => {
     if (api.mode !== 'ems') return
     if (!loggedIn) return
 
@@ -652,18 +669,33 @@ function App() {
     }))
   }, [clients, projectDerivedCustomerOptions])
 
+  // claude_prompt.txt ("Link Quotations to Vessel + Project-of-that-Vessel"):
+  // "the Project field's options are only the projects whose vesselId
+  // equals the selected vessel. If no vessel is selected, the Project
+  // field has no options to pick." The pre-existing client-narrowing
+  // logic below is kept, applied on top of (never instead of) that vessel
+  // filter -- a project it would ever surface is still only ever one that
+  // belongs to the selected vessel.
   const projectOptions = useMemo(() => {
-    const anyProjectHasClientId = projects.some((project) => project.clientId)
+    if (!selectedVesselId) return []
+
+    const vesselProjects = projects.filter((project) => project.vesselId === selectedVesselId)
+    const anyProjectHasClientId = vesselProjects.some((project) => project.clientId)
     const relevant =
       clientId && anyProjectHasClientId
-        ? projects.filter((project) => project.clientId === clientId)
-        : projects
+        ? vesselProjects.filter((project) => project.clientId === clientId)
+        : vesselProjects
 
     return relevant.map((project) => ({
       id: project.id,
       label: project.name,
     }))
-  }, [projects, clientId])
+  }, [projects, clientId, selectedVesselId])
+
+  const vesselOptions = useMemo(
+    () => vessels.map((vessel) => ({ id: vessel.id, label: vessel.name })),
+    [vessels],
+  )
 
   const handleStockSelect = useCallback((item: InventoryItem) => {
     const rawPrice = Number(item.unitSellPrice)
@@ -960,6 +992,7 @@ function App() {
       customerName: customerName.trim(),
       projectName: projectName.trim(),
       projectId: selectedProjectId || undefined,
+      vesselId: selectedVesselId || undefined,
       jobDescription: jobDescription.trim(),
       description: jobDescription.trim(),
       location: location.trim(),
@@ -1008,6 +1041,7 @@ function App() {
     customerName,
     projectName,
     selectedProjectId,
+    selectedVesselId,
     jobDescription,
     location,
     validUntil,
@@ -1116,6 +1150,11 @@ function App() {
         // added here, after that spread, so it never reaches it. No schema
         // or payload change.
         shippingRule,
+        // claude_prompt.txt ("Link Quotations to Vessel + Project-of-that-
+        // Vessel"): PDF-generation input only, same as shippingRule above --
+        // generateQuotationPDF's QuotationData.vesselName (renamed from
+        // projectName) reads this, not the save payload's own projectName.
+        vesselName: vesselName.trim(),
       }
 
       await generateQuotationPDF(quotation)
@@ -1137,6 +1176,7 @@ function App() {
     companies,
     companyId,
     shippingRule,
+    vesselName,
     focusErrorSummary,
   ])
 
@@ -1311,6 +1351,35 @@ function App() {
             </div>
 
             {/* Row 2 — project first: it fills the customer when it has one */}
+            {/* claude_prompt.txt ("Link Quotations to Vessel + Project-of-
+                that-Vessel"): Vessel next to Project -- selecting a Vessel
+                fills nothing (it has no client); it only clears the
+                Project, since that belonged to whichever vessel was
+                selected before. */}
+            <div className="form-group form-group-wide">
+              <label htmlFor="quotation-vessel">Vessel</label>
+              <ComboInput
+                id="quotation-vessel"
+                ariaLabel="Vessel"
+                value={vesselName}
+                onChange={(text) => {
+                  setVesselName(text)
+                  const match = vessels.find((v) => v.name === text)
+                  setSelectedVesselId(match?.id ?? '')
+                  setSelectedProjectId('')
+                  setProjectName('')
+                }}
+                placeholder="Type or select vessel"
+                options={vesselOptions}
+                onSelect={(opt) => {
+                  setSelectedVesselId(opt.id)
+                  setVesselName(opt.label)
+                  setSelectedProjectId('')
+                  setProjectName('')
+                }}
+              />
+            </div>
+
             <div className="form-group form-group-wide">
               <label htmlFor="quotation-project">Project</label>
               <ComboInput

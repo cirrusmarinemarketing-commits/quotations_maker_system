@@ -469,18 +469,44 @@ export default function CostAndProfitPage() {
                             const qExcelBasis = excelBasisForBasis(q, basis)
                             const reconcileFlag = q.reconcile.diff != null && Math.abs(q.reconcile.diff) > 0.05
 
-                            // claude_prompt.txt: the reference block lists every
-                            // shipping/import-tax line across every group of
-                            // this quotation, once, after the last lot's item
-                            // rows -- not interleaved per group.
-                            const refRows: RefRow[] = []
+                            // claude_prompt.txt ("Cost & Profit page — change
+                            // margin/cost calculation and adjust the quotation
+                            // card layout"), Change 5: this block used to
+                            // collect both shipping AND import-tax lines for
+                            // one combined "Shipping and import tax" section.
+                            // Import tax is removed from here entirely
+                            // (rendering only -- its column/amount in the
+                            // Items table and the Quotation total are
+                            // untouched) -- shipping only now, its own table,
+                            // still listed once per quotation after the item
+                            // rows, not interleaved per group.
+                            const shippingRows: RefRow[] = []
                             q.groups.forEach((group) => {
                               const rate = basis === 'quoted' ? group.exchangeRate : group.actualExchangeRate
                               const shipLine = group.lines.find((l) => l.kind === 'shipping')
-                              if (shipLine) refRows.push({ group, line: shipLine, rate })
-                              const taxLine = group.lines.find((l) => l.kind === 'import_tax')
-                              if (taxLine) refRows.push({ group, line: taxLine, rate })
+                              if (shipLine) shippingRows.push({ group, line: shipLine, rate })
                             })
+
+                            // claude_prompt.txt, Change 3: Total row, summed
+                            // over the item rows only (not shipping, not
+                            // discount -- CTL stays in, it's rendered via the
+                            // same ItemRow as part/stock lines, in the same
+                            // table). Values come straight from each line's
+                            // own already-computed figures, not recomputed.
+                            const itemLines = q.groups.flatMap((g) => g.lines).filter((l) => l.kind !== 'shipping' && l.kind !== 'import_tax' && l.kind !== 'discount')
+                            const itemsTotal = itemLines.reduce(
+                              (acc, l) => {
+                                const lineCostValue = lineCost(l, basis)
+                                const lineProfit = l.costKnown && lineCostValue != null ? l.revenueIncVat - lineCostValue : null
+                                return {
+                                  cost: acc.cost + (lineCostValue ?? 0),
+                                  importTax: acc.importTax + (l.kind === 'part' && l.importTaxAmount != null ? l.importTaxAmount : 0),
+                                  revenue: acc.revenue + l.revenueIncVat,
+                                  profit: acc.profit + (lineProfit ?? 0),
+                                }
+                              },
+                              { cost: 0, importTax: 0, revenue: 0, profit: 0 },
+                            )
 
                             return (
                               <div className="cp-quotation-panel" id={`cp-quotation-${q.id}`} key={q.id}>

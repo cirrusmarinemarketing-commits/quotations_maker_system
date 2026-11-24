@@ -382,6 +382,16 @@ function projectsUrl(): string {
   return API_MODE === 'ems' ? `${EMS_BASE}/projects` : `${LEGACY_BASE}/quotations/projects`
 }
 
+// claude_prompt.txt ("Link Quotations to Vessel + Project-of-that-Vessel"):
+// same base-URL helper pattern as projectsUrl() above. Vessel has no
+// legacy-backend equivalent (the legacy mode's quotations/backend never
+// had a vessels concept), so the legacy branch points at a path that
+// backend doesn't serve -- acceptable since legacy is the retired
+// rollback mode, not the live one (see quotations/backend/RETIRED.md).
+function vesselsUrl(): string {
+  return API_MODE === 'ems' ? `${EMS_BASE}/vessels` : `${LEGACY_BASE}/quotations/vessels`
+}
+
 function exchangeRateUrl(date: string): string {
   return `${EMS_BASE}/exchange-rate?date=${encodeURIComponent(date)}`
 }
@@ -645,6 +655,8 @@ export const api = {
   listUnits: (): Promise<unknown[]> => request(unitsUrl()),
 
   listProjects: (): Promise<unknown[]> => request(projectsUrl()),
+
+  listVessels: (): Promise<unknown[]> => request(vesselsUrl()),
 
   listClients: (): Promise<unknown[]> => request(clientsUrl()),
   listCompanies: (): Promise<Company[]> => request(companiesUrl()),

@@ -48,6 +48,11 @@ type Project = {
   priority: string
 }
 
+type Vessel = {
+  id: string
+  name: string
+}
+
 type ExternalGroup = {
   id: string
   quotation_id: string
@@ -118,6 +123,7 @@ type QuotationResponse = {
   quotation: Quotation
   customer: Customer | null
   project: Project | null
+  vessel: Vessel | null
   externalGroups: ExternalGroup[]
   externalParts: ExternalPart[]
   lines: QuotationLine[]
@@ -337,6 +343,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
     quotation,
     customer,
     project,
+    vessel,
     externalGroups,
     externalParts,
     lines,
@@ -397,7 +404,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
               </span>
             </div>
             <p className="qv-subtitle">
-              {[companyName, customer?.name, project?.name]
+              {[companyName, customer?.name, vessel?.name]
                 .filter(Boolean)
                 .join(' · ') || 'No customer'}
             </p>
@@ -487,6 +494,10 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
             <div>
               <span>Customer</span>
               <strong>{customer?.name || '—'}</strong>
+            </div>
+            <div>
+              <span>Vessel</span>
+              <strong>{vessel?.name || '—'}</strong>
             </div>
             <div>
               <span>Project</span>

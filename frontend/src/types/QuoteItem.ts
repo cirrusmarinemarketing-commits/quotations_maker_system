@@ -3,6 +3,12 @@ export type Project = {
     name: string
     clientId?: string | null
     clientName?: string | null
+    vesselId?: string | null
+}
+
+export type Vessel = {
+    id: string
+    name: string
 }
 
 export type WorkOrder = {

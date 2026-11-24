@@ -12,6 +12,7 @@ type Quotation = {
   customer_name?: string | null
   projectName?: string | null
   project_name?: string | null
+  vesselName?: string | null
   description?: string | null
   issueDate?: string
   issue_date?: string
@@ -80,6 +81,10 @@ function getCustomerName(quotation: Quotation) {
 
 function getProjectName(quotation: Quotation) {
   return quotation.projectName || quotation.project_name || '-'
+}
+
+function getVesselName(quotation: Quotation) {
+  return quotation.vesselName || '-'
 }
 
 function getJobDescription(quotation: Quotation) {
@@ -261,6 +266,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
       const number = (quotation.number || '').toLowerCase()
       const customer = getCustomerName(quotation).toLowerCase()
       const project = getProjectName(quotation).toLowerCase()
+      const vessel = getVesselName(quotation).toLowerCase()
       const description = getJobDescription(quotation).toLowerCase()
 
       const matchesSearch =
@@ -268,6 +274,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
         number.includes(keyword) ||
         customer.includes(keyword) ||
         project.includes(keyword) ||
+        vessel.includes(keyword) ||
         description.includes(keyword)
 
       const matchesStatus =
@@ -402,7 +409,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
               </svg>
               <input
                 type="search"
-                aria-label="Search by quotation number, customer, project or job description"
+                aria-label="Search by quotation number, customer, vessel, project or job description"
                 placeholder="Search quotations"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -535,7 +542,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
               <thead>
                 <tr>
                   <th>Quotation / Company</th>
-                  <th>Customer / Project</th>
+                  <th>Customer / Vessel</th>
                   <th>Job Description</th>
                   <th>Dates</th>
                   <th>Created By</th>
@@ -602,7 +609,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                           <strong>{getCustomerName(quotation)}</strong>
                         </div>
                         <span className="quotation-project qt-list-cell-sub">
-                          {getProjectName(quotation)}
+                          {getVesselName(quotation)}
                         </span>
                       </td>
 
