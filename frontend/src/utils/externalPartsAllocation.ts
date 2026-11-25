@@ -58,18 +58,31 @@ export type ExternalGroup = {
   transferFee: number | null
   bufferPercent?: number
 }
+// claude_prompt.txt ("ceil external-part selling price to multiples of
+// 10"): the selling price is always quoted to the customer in THB, so it
+// always ceils to the next multiple of 10 THB now -- previously this used
+// a currency-dependent step (10 for a non-THB source currency, but only
+// 1 -- a whole baht -- for a THB source currency), which is why a
+// THB-sourced part like cost 32,180/54%/VAT -> 53,026.204 used to show as
+// 53,027.00 instead of 53,030.00. `tolerance` guards against floating-
+// point noise landing just past a multiple of 10 (e.g. 53,030.00001,
+// which must stay 53,030, not jump to 53,040) -- same subtract-before-
+// ceil shape as the existing `ceilMoney` in `./money.ts`, just with a
+// 0.0001 tolerance and a step of 10 instead of cents.
+export const CEIL_TO_10_TOLERANCE = 0.0001
+export function ceilToTen(value: number, tolerance: number = CEIL_TO_10_TOLERANCE): number {
+  return Math.ceil((value - tolerance) / 10) * 10
+}
 export function calculateSellingPrice(
   unitCostTHB: number,
   markupPercent: number,
-  currency: CurrencyCode
+  _currency: CurrencyCode
 ): number {
   const cost = Number(unitCostTHB) || 0
   const markup = Number(markupPercent) || 0
   const priceBeforeVat = cost * (1 + markup / 100)
   const priceWithVat = priceBeforeVat * (1 + VAT_RATE)
-  const priceCents = Math.round(priceWithVat * 100)
-  const roundToCents = (currency === 'THB' ? 1 : 10) * 100
-  return (Math.ceil(priceCents / roundToCents) * roundToCents) / 100
+  return ceilToTen(priceWithVat)
 }
 export function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

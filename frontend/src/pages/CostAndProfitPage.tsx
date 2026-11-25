@@ -494,10 +494,22 @@ export default function CostAndProfitPage() {
                             // table). Values come straight from each line's
                             // own already-computed figures, not recomputed.
                             const itemLines = q.groups.flatMap((g) => g.lines).filter((l) => l.kind !== 'shipping' && l.kind !== 'import_tax' && l.kind !== 'discount')
+                            // claude_prompt.txt ("Cost & Profit — make line
+                            // Revenue inc. VAT match the quotation TOTAL;
+                            // profit and margin use revenue without VAT
+                            // derived from that TOTAL"), Change 2: the Total
+                            // row's Revenue column stays the VAT-inclusive
+                            // sum (l.revenueIncVat, unchanged meaning/
+                            // position), but its Profit column sums each
+                            // line's own ex-VAT profit (l.revenueExVat -
+                            // cost), not (summed revenueIncVat - summed
+                            // cost) -- "the Total row sums the line values
+                            // shown above it", and each line's own Profit
+                            // cell is now an ex-VAT figure.
                             const itemsTotal = itemLines.reduce(
                               (acc, l) => {
                                 const lineCostValue = lineCost(l, basis)
-                                const lineProfit = l.costKnown && lineCostValue != null ? l.revenueIncVat - lineCostValue : null
+                                const lineProfit = l.costKnown && lineCostValue != null ? l.revenueExVat - lineCostValue : null
                                 return {
                                   cost: acc.cost + (lineCostValue ?? 0),
                                   importTax: acc.importTax + (l.kind === 'part' && l.importTaxAmount != null ? l.importTaxAmount : 0),
@@ -577,21 +589,49 @@ export default function CostAndProfitPage() {
                                             </div>
                                           )}
                                           {group.lines
-                                            .filter((l) => l.kind !== 'shipping' && l.kind !== 'import_tax')
+                                            .filter((l) => l.kind !== 'shipping' && l.kind !== 'import_tax' && l.kind !== 'discount')
                                             .map((line, lIdx) => (
                                               <ItemRow key={`line-${gIdx}-${lIdx}`} line={line} group={group} basis={basis} />
                                             ))}
                                         </div>
                                       ))}
 
-                                      {refRows.length > 0 && (
+                                      {/* claude_prompt.txt, Change 3: Total row -- subtle tinted
+                                          background (not red/green/amber, those stay reserved for
+                                          status/profit meaning), bold text. Qty/Cost FC/Rate/Markup/
+                                          Unit price/Margin cells stay empty (no total margin); the
+                                          Profit cell reuses the page's existing profit colouring. */}
+                                      <div className="cp-row cp-total-row">
+                                        <span className="cp-item-name">Total</span>
+                                        <span className="cp-num">—</span>
+                                        <span className="cp-num">—</span>
+                                        <span className="cp-num">—</span>
+                                        <span className="cp-num">{money(itemsTotal.cost)}</span>
+                                        <span className="cp-num">—</span>
+                                        <span className="cp-num">—</span>
+                                        <span className="cp-num">{money(itemsTotal.importTax)}</span>
+                                        <span className="cp-num">{money(itemsTotal.revenue)}</span>
+                                        <span className="cp-num cp-profit-pill" style={{ color: profitColor(itemsTotal.profit), background: profitBg(itemsTotal.profit) }}>
+                                          {money(itemsTotal.profit)}
+                                        </span>
+                                        <span className="cp-num">—</span>
+                                      </div>
+
+                                      {shippingRows.length > 0 && (
                                         <>
                                           <div className="cp-ref-head">
-                                            Shipping and import tax
+                                            Shipping
                                           </div>
-                                          {refRows.map((r, idx) => (
-                                            <ReferenceRow key={`ref-${idx}`} row={r} basis={basis} />
-                                          ))}
+                                          <div className="cp-shipping-table">
+                                            <div className="cp-shipping-row cp-shipping-header">
+                                              <span>Item</span><span className="cp-num">Cost FC</span><span className="cp-num">Rate</span>
+                                              <span className="cp-num">Cost THB</span><span className="cp-num">Qty</span><span>Unit</span>
+                                              <span className="cp-num">Unit price inc. VAT</span>
+                                            </div>
+                                            {shippingRows.map((r, idx) => (
+                                              <ShippingRow key={`ship-${idx}`} row={r} basis={basis} />
+                                            ))}
+                                          </div>
                                         </>
                                       )}
                                     </div>
@@ -613,6 +653,18 @@ export default function CostAndProfitPage() {
                                   <div className="cp-discount-table">
                                     <div className="cp-discount-head">
                                       Price with discount
+                                      {/* claude_prompt.txt, Change 4: discount moved out of the
+                                      Items table into this header -- same amber pill style as
+                                      the existing "Discount X%" chip next to the quotation
+                                      number (cp-chip-neutral), plus the discount amount, both
+                                      read from the existing discount data (q.discount), shown
+                                      only when the quotation has a discount. */}
+                                      {q.discount && (
+                                        <>
+                                          <span className="cp-chip cp-chip-neutral cp-discount-head-chip">Discount {q.discount.percentOfPartsSubtotal}%</span>
+                                          <span className="cp-discount-head-amount">−{money(discountAmountOf(q))}</span>
+                                        </>
+                                      )}
                                     </div>
                                     <div className="cp-discount-row cp-discount-header">
                                       <span>Discount</span><span className="cp-num">Quotation total</span><span className="cp-num">Revenue</span><span className="cp-num">Cost</span><span className="cp-num">Profit</span><span className="cp-num">Margin</span>
@@ -646,19 +698,26 @@ export default function CostAndProfitPage() {
 
                                 {/* claude_prompt.txt ("Cost & Profit report display improvements"):
                                 muted summary line, only when this quotation has a discount.
-                                claude_prompt.txt ("... two totals"): re-derived from the new
-                                Revenue/Profit (twoTotals) instead of the old stored-total
-                                revenue -- still correct under the new definitions: Revenue +
-                                discount = goods price and Profit + discount = goods price -
-                                Cost, both of which equal the discount table's own "No discount"
-                                row exactly (hand-verified against the reference quotation in
-                                PROGRESS_LOG.md), so this line is kept rather than removed. */}
+                                claude_prompt.txt ("Cost & Profit — make line Revenue inc. VAT
+                                match the quotation TOTAL; profit and margin use revenue without
+                                VAT derived from that TOTAL"): no longer derived by adding the
+                                VAT-INCLUSIVE discount amount to the (ex-VAT) twoTotals.revenue/
+                                profit -- that was exactly the "subtract/add a VAT-inclusive
+                                amount to an ex-VAT revenue" mistake this round corrects (the old
+                                shortcut only gave the right answer while v196/v197's own
+                                revenueTwo had the same mixed-basis bug, so it canceled out; now
+                                that revenueTwo is correct, the shortcut would be wrong). Read
+                                directly from the discount table's own "No discount" (d=0) row
+                                instead -- by definition the same number, with no VAT arithmetic
+                                needed in the frontend at all. */}
                                 {qExpanded && q.discount && (() => {
-                                  const discountAmount = q.discount.amountIncVat
-                                  const revenueBeforeDiscount = (qTwoBasis.revenue ?? 0) + discountAmount
-                                  const profitBeforeDiscount = qTwoBasis.profit != null ? qTwoBasis.profit + discountAmount : null
+                                  const noDiscountScenario = q.discountScenarios.find((s) => s.discountPercent === 0)
+                                  const revenueBeforeDiscount = noDiscountScenario?.revenue ?? null
+                                  const profitBeforeDiscount = noDiscountScenario
+                                    ? (basis === 'quoted' ? noDiscountScenario.profitQuoted : noDiscountScenario.profitBank)
+                                    : null
                                   const marginBeforeDiscount =
-                                    profitBeforeDiscount != null && revenueBeforeDiscount > 0
+                                    profitBeforeDiscount != null && revenueBeforeDiscount != null && revenueBeforeDiscount > 0
                                       ? (profitBeforeDiscount / revenueBeforeDiscount) * 100
                                       : null
                                   return (
@@ -751,23 +810,15 @@ function StatCells({ quotationTotal, revenue, discount, discountPercent, cost, p
 }
 
 function ItemRow({ line, group, basis }: { line: CostProfitLine; group: CostProfitGroup; basis: Basis }) {
-  // claude_prompt.txt ("Cost & Profit report display improvements"):
-  // discount row -- neutral ink (never red), no margin, "(reduces
-  // revenue)" in the name, profit cell shows the negative amount plainly.
-  if (line.kind === 'discount') {
-    return (
-      <div className="cp-row cp-row-discount">
-        <span className="cp-item-name">Discount (reduces revenue)</span>
-        <span className="cp-num">—</span><span className="cp-num">—</span><span className="cp-num">—</span>
-        <span className="cp-num">{money(0)}</span><span className="cp-num">—</span>
-        <span className="cp-num">{line.unitPriceIncVat != null ? `−${money(Math.abs(line.unitPriceIncVat))}` : '—'}</span>
-        <span className="cp-num">—</span>
-        <span className="cp-num">−{money(Math.abs(line.revenueIncVat))}</span>
-        <span className="cp-num">−{money(Math.abs(line.revenueIncVat))}</span>
-        <span className="cp-num">—</span>
-      </div>
-    )
-  }
+  // claude_prompt.txt ("Cost & Profit page — change margin/cost calculation
+  // and adjust the quotation card layout"), Change 4: the discount row
+  // ("Discount (reduces revenue)", cp-row-discount) that used to render
+  // here is gone -- removed at the source (the Items table's own line
+  // filter, `.filter(l => l.kind !== 'discount')`, in the parent), not by
+  // special-casing it here, so a 'discount'-kind line is never passed into
+  // this component at all any more. The calculation it displayed
+  // (q.discount) is untouched -- it now shows in the "Price with discount"
+  // table's own header pill instead (see the discount-head block above).
 
   // claude_prompt.txt ("Cost & Profit report display improvements"):
   // zero-priced package component -- muted, suffixed, blank everywhere.
@@ -785,9 +836,15 @@ function ItemRow({ line, group, basis }: { line: CostProfitLine; group: CostProf
   }
 
   // 'ctl' and ordinary 'part'/'stock' lines share this layout.
+  // claude_prompt.txt ("Cost & Profit — make line Revenue inc. VAT match
+  // the quotation TOTAL; profit and margin use revenue without VAT derived
+  // from that TOTAL"), Change 2: Profit/Margin are computed from
+  // `revenueExVat` (the line TOTAL with VAT removed) now, not
+  // `revenueIncVat` (which reverts to the real, VAT-inclusive TOTAL and is
+  // display-only below, in the "Revenue inc. VAT" column).
   const cost = lineCost(line, basis)
-  const profit = line.costKnown && cost != null ? line.revenueIncVat - cost : null
-  const margin = profit != null && line.revenueIncVat > 0 ? (profit / line.revenueIncVat) * 100 : null
+  const profit = line.costKnown && cost != null ? line.revenueExVat - cost : null
+  const margin = profit != null && line.revenueExVat > 0 ? (profit / line.revenueExVat) * 100 : null
   const rate = basis === 'quoted' ? group.exchangeRate : group.actualExchangeRate
   const isFc = group.kind === 'external' && group.currency && group.currency !== 'THB'
   return (
@@ -813,57 +870,37 @@ function ItemRow({ line, group, basis }: { line: CostProfitLine; group: CostProf
   )
 }
 
-function ReferenceRow({ row, basis }: { row: RefRow; basis: Basis }) {
+// claude_prompt.txt ("Cost & Profit page — change margin/cost calculation
+// and adjust the quotation card layout"), Change 5: replaces the old
+// ReferenceRow (which rendered both shipping AND import-tax lines inside
+// the main 11-column cp-row/cp-table grid). Shipping now gets its own
+// table with its own column set -- item name, Cost FC | Rate | Cost THB |
+// Qty | Unit | Unit price inc. VAT, no Profit column -- and import tax no
+// longer has a row here at all (its own column/amount in the Items table
+// and the Quotation total are untouched; see the parent's shippingRows
+// filter). "Unit" is left empty, not invented: buildShippingLine in
+// cost-profit-calculator.ts always sets a shipping line's `unit` to null
+// (confirmed by reading it) -- there is no unit/lot value on a shipping
+// line to show.
+function ShippingRow({ row, basis }: { row: RefRow; basis: Basis }) {
   const { group, line, rate } = row
-  if (line.kind === 'shipping') {
-    // claude_prompt.txt ("Cost & Profit report: two totals, numbers equal
-    // to the Excel sheet"), section 4: "Shipping row: Unit price = amount
-    // charged to the customer; Cost = shipping cost without transfer fee;
-    // Revenue '—'; Profit = minus the Cost, shown as plain text (no
-    // coloured pill); Margin '—'." Cost-without-fee is derived here, not
-    // from a new backend field -- `group.transferFee` is already exposed
-    // and the fee is the same flat THB add-on under either basis (see
-    // cost-profit-calculator.ts's shippingRevenueExVat()).
-    const costWithFee = lineCost(line, basis)
-    const costNoFee = costWithFee != null ? costWithFee - (group.transferFee ?? 0) : null
-    return (
-      <div className="cp-row cp-ref-row">
-        <span className="cp-item-name-cell">
-          <span className="cp-item-name cp-muted">Estimated shipping</span>
-          <span className="cp-ref-sub">{shippingRefSub(group, line, rate)}</span>
-        </span>
-        <span className="cp-num cp-muted">1</span>
-        <span className="cp-num cp-muted">{group.currency !== 'THB' && line.unitCostFc != null ? `${group.currency} ${fmt2.format(line.unitCostFc)}` : '—'}</span>
-        <span className="cp-num cp-muted">{group.currency !== 'THB' && rate != null ? rate : '—'}</span>
-        <span className="cp-num cp-muted">{money(costNoFee)}</span>
-        <span className="cp-num cp-muted">—</span>
-        <span className="cp-num cp-muted">{money(line.unitPriceIncVat)}</span>
-        <span className="cp-num cp-muted">0.00</span>
-        <span className="cp-num cp-muted">—</span>
-        <span className="cp-num">{costNoFee != null ? `−${money(costNoFee)}` : '—'}</span>
-        <span className="cp-num cp-muted">—</span>
-      </div>
-    )
-  }
-  // claude_prompt.txt ("... two totals"), section 4: "Import tax row: only
-  // the Import tax column carries the amount; Cost, Revenue, Profit and
-  // Margin show '—'."
+  // claude_prompt.txt ("Cost & Profit report: two totals, numbers equal
+  // to the Excel sheet"), section 4 (unchanged from the prior round):
+  // Cost = shipping cost without transfer fee.
+  const costWithFee = lineCost(line, basis)
+  const costNoFee = costWithFee != null ? costWithFee - (group.transferFee ?? 0) : null
   return (
-    <div className="cp-row cp-ref-row">
+    <div className="cp-shipping-row">
       <span className="cp-item-name-cell">
-        <span className="cp-item-name cp-muted">Import tax</span>
-        <span className="cp-ref-sub">{group.sourceName}</span>
+        <span className="cp-item-name cp-muted">Estimated shipping</span>
+        <span className="cp-ref-sub">{shippingRefSub(group, line, rate)}</span>
       </span>
+      <span className="cp-num cp-muted">{group.currency !== 'THB' && line.unitCostFc != null ? `${group.currency} ${fmt2.format(line.unitCostFc)}` : '—'}</span>
+      <span className="cp-num cp-muted">{group.currency !== 'THB' && rate != null ? rate : '—'}</span>
+      <span className="cp-num cp-muted">{money(costNoFee)}</span>
       <span className="cp-num cp-muted">1</span>
-      <span className="cp-num cp-muted">—</span>
-      <span className="cp-num cp-muted">—</span>
-      <span className="cp-num cp-muted">—</span>
-      <span className="cp-num cp-muted">—</span>
-      <span className="cp-num cp-muted">—</span>
-      <span className="cp-num cp-muted">{money(line.revenueIncVat)}</span>
-      <span className="cp-num cp-muted">—</span>
-      <span className="cp-num cp-muted">—</span>
-      <span className="cp-num cp-muted">—</span>
+      <span className="cp-muted">{line.unit ?? '—'}</span>
+      <span className="cp-num cp-muted">{money(line.unitPriceIncVat)}</span>
     </div>
   )
 }
@@ -969,6 +1006,23 @@ const CSS = `
 .cp-discount-header { font-size:12px; font-weight:600; color:#5B6BB5; background:transparent; border-bottom:1px solid #EAEEF1; padding:8px 12px; }
 .cp-discount-label { font-weight:600; }
 .cp-discount-row .cp-num { font-variant-numeric: tabular-nums; text-align:right; }
+/* claude_prompt.txt, Change 3: Total row -- subtle tint from the existing
+palette (not red/green/amber, those stay reserved for status/profit),
+bold text. */
+.cp-total-row { background:#EEF1F7; font-weight:700; }
+.cp-total-row .cp-item-name { font-weight:700; color:#1B2559; }
+/* claude_prompt.txt, Change 4: discount pill + amount in the "Price with
+discount" table header, same amber chip style as the existing pill next
+to the quotation number. */
+.cp-discount-head-chip { margin-left:10px; }
+.cp-discount-head-amount { margin-left:8px; font-weight:700; color:#B45309; }
+/* claude_prompt.txt, Change 5: Shipping gets its own 7-column table,
+distinct from the 11-column Items grid -- Item | Cost FC | Rate |
+Cost THB | Qty | Unit | Unit price inc. VAT, no Profit column. */
+.cp-shipping-table { margin-top:6px; }
+.cp-shipping-row { display:grid; grid-template-columns: minmax(230px,2.6fr) 128px 64px 118px 62px 90px 150px; column-gap:12px; align-items:center; padding:10px; background:#fff; border-bottom:1px solid #EAEEF1; font-size:14px; }
+.cp-shipping-row .cp-num { font-variant-numeric: tabular-nums; text-align:right; }
+.cp-shipping-header { font-size:12px; font-weight:600; color:#2F3E86; background:#E5E7EB; border-radius:6px; border-bottom:none; }
 @media (max-width: 640px) {
   .cp-page { padding:16px; }
   .cp-controls { width:100%; }

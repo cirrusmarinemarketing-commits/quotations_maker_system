@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { lotShipping, customerShippingForQuotation, detectShippingRule, type ExternalGroup } from './externalPartsAllocation'
+import { lotShipping, customerShippingForQuotation, detectShippingRule, calculateSellingPrice, ceilToTen, type ExternalGroup } from './externalPartsAllocation'
 
 function round2(n: number) {
   return Math.round(n * 100) / 100
@@ -152,5 +152,48 @@ describe('detectShippingRule', () => {
     // Legacy-only quotation: same total either way -> treated as B (both match)
     const storedTotal = round2(1000 * 1.07)
     expect(detectShippingRule([legacy], storedTotal)).toBe('B')
+  })
+})
+
+// claude_prompt.txt ("ceil external-part selling price to multiples of
+// 10"), Part A, the task's own vectors (VAT 7% from the code's own
+// VAT_RATE, not hardcoded here either -- these numbers are the task's
+// stated expectation, verified against calculateSellingPrice's real
+// output, not asserted blind).
+describe('calculateSellingPrice: ceil to multiples of 10, any source currency', () => {
+  it('cost 32,180, markup 54%, VAT -> 53,026.204 ceils to 53,030 (THB source currency, used to round to a whole baht instead)', () => {
+    expect(calculateSellingPrice(32180, 54, 'THB')).toBe(53030)
+  })
+
+  it('cost 10,105, markup 54%, VAT -> 16,651.019 ceils to 16,660', () => {
+    expect(calculateSellingPrice(10105, 54, 'THB')).toBe(16660)
+  })
+
+  it('non-THB source currency gives the same ceil-to-10 result as THB (currency no longer changes the rounding step)', () => {
+    expect(calculateSellingPrice(32180, 54, 'USD')).toBe(53030)
+    expect(calculateSellingPrice(10105, 54, 'SGD')).toBe(16660)
+  })
+
+  it('TOTAL = Qty x ceiled unit price: Qty 2 @ 53,030 -> 106,060; Qty 1 @ 16,660 -> 16,660; Summary Parts total 122,720', () => {
+    const unit1 = calculateSellingPrice(32180, 54, 'THB')
+    const unit2 = calculateSellingPrice(10105, 54, 'THB')
+    expect(unit1 * 2).toBe(106060)
+    expect(unit2 * 1).toBe(16660)
+    expect(unit1 * 2 + unit2 * 1).toBe(122720)
+  })
+})
+
+describe('ceilToTen: 0.0001 floating-point guard', () => {
+  it('53,030.00001 (just past a multiple of 10) stays 53,030, does not jump to 53,040', () => {
+    expect(ceilToTen(53030.00001)).toBe(53030)
+  })
+
+  it('53,029.99999 (just short of a multiple of 10) rounds up to 53,030', () => {
+    expect(ceilToTen(53029.99999)).toBe(53030)
+  })
+
+  it('a value genuinely between multiples of 10 still ceils up normally', () => {
+    expect(ceilToTen(53026.204)).toBe(53030)
+    expect(ceilToTen(16651.019)).toBe(16660)
   })
 })

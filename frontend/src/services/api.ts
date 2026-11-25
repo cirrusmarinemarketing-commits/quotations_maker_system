@@ -449,12 +449,18 @@ export type CostProfitLine = {
   unitCostFc: number | null
   markupPercent: number | null
   unitPriceIncVat: number | null
-  // claude_prompt.txt (this round): renamed from `revenueExVat` -- always
-  // the VAT-inclusive amount now. `passThrough` is gone -- shipping/import
-  // tax rows are still grouped into the page's separate reference block,
-  // but purely by `kind`, not by a numeric exclusion flag (they now count
-  // in every total).
+  // claude_prompt.txt ("Cost & Profit — make line Revenue inc. VAT match
+  // the quotation TOTAL..."): back to the real VAT-inclusive line TOTAL
+  // (qty x unit price inc. VAT) -- the v196/v197 rounds had repurposed it
+  // to the markup-price-without-VAT basis; see `revenueExVat` below for
+  // where that now lives.
   revenueIncVat: number
+  // claude_prompt.txt ("... line Revenue inc. VAT match the quotation
+  // TOTAL; profit and margin use revenue without VAT derived from that
+  // TOTAL"), Change 2: `revenueIncVat` above, with VAT removed -- this is
+  // what Profit/Margin are computed from now (ItemRow, the Total row),
+  // not `revenueIncVat` itself.
+  revenueExVat: number
   costQuoted: number | null
   costBank: number | null
   costKnown: boolean

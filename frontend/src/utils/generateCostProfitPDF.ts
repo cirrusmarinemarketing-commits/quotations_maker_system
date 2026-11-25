@@ -443,14 +443,17 @@ export function buildCostProfitPDFDoc(quotation: CostProfitQuotation, basis: Bas
           : (isForeign && g?.actualExchangeRate != null ? `${cur}THB (${cur}:฿${g.actualExchangeRate})` : '—'),
       })
       const dateText = g ? formatDateOnly(g.exchangeRateDate) : null
-      infoRows.push({ label: `Date${codeSuffix}`, value: dateText ?? '—' })
+      infoRows.push({
+        label: `Date${codeSuffix}`,
+        value: isThbGroup ? 'THB - no exchange rate date' : (dateText ?? '—'),
+      })
       infoRows.push({
         label: `Trans Fee${codeSuffix}`,
         value: g?.transferFee != null ? `${money(g.transferFee)} THB` : '—',
       })
       const groupMarkup = g?.lines.find((l) => (l.kind === 'part' || l.kind === 'stock') && l.markupPercent != null)?.markupPercent
       infoRows.push({ label: `Mark up (%)${codeSuffix}`, value: groupMarkup != null ? `${groupMarkup}%` : '—' })
-      infoRows.push({ label: `Discount from supplier (%)${codeSuffix}`, value: '—' })
+      infoRows.push({ label: `Discount from supplier (%)${codeSuffix}`, value: '' })
     }
 
     const sumX = margin + 130
