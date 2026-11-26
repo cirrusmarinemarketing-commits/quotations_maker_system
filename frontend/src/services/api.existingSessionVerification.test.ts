@@ -134,20 +134,27 @@ describe('Existing-session re-verification on mount (v189)', () => {
   })
 
   it('a fragment token still takes priority over an existing stored token (fragment wins; this is a brand-new/switched account arriving)', async () => {
-    const store = installFakeBrowser('#sso=new-account-jwt')
+    // claude_prompt.txt (v202 -- "Secure SSO Handoff & Session Lifecycle
+    // Implementation"): the fragment value is now a handoff credential,
+    // exchanged via POST /auth/qt-handoff/exchange (token in the request
+    // BODY, never as a Bearer header -- see api.ssoFragment.test.ts for
+    // the full exchange-flow coverage); the resulting session token is
+    // whatever the exchange mints, not the fragment value itself.
+    const store = installFakeBrowser('#sso=new-account-handoff-jwt')
     store.set('qt_ems_token', 'old-account-token')
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ permissions: ['sales.read'] }),
+      json: async () => ({ accessToken: 'new-account-access-token', permissions: ['sales.read'] }),
     })
     ;(globalThis as any).fetch = fetchMock
 
     const api = await freshApi()
     await api.bootstrapSsoAuth()
 
-    const [, init] = fetchMock.mock.calls[0]
-    expect(init?.headers?.Authorization).toBe('Bearer new-account-jwt')
-    expect(api.getToken()).toBe('new-account-jwt')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toContain('/auth/qt-handoff/exchange')
+    expect(init?.body).toBe(JSON.stringify({ token: 'new-account-handoff-jwt' }))
+    expect(api.getToken()).toBe('new-account-access-token')
   })
 
   it('no stored token and no fragment still falls through to the cookie-based bridge (attemptSsoHydrate), unaffected by this round', async () => {

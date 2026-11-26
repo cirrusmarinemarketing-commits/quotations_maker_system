@@ -73,21 +73,22 @@ if (ssoToken) {
 }
 
 // True from module load until hydrateFromSsoFragmentToken() below actually
-// runs. While true, `token` may already be set (from the fragment) but has
-// NOT been validated against the backend yet -- callers (App.tsx) must not
-// treat the tab as logged in purely because getToken() is non-null.
+// runs. While true, `token` is still null even if a fragment arrived --
+// callers (App.tsx) must not treat the tab as logged in purely because
+// getToken() is non-null.
 let fragmentHydrationPending = !!ssoToken
 
-let token: string | null = ssoToken ?? (API_MODE === 'ems' ? readStoredToken() : null)
-
-if (ssoToken) {
-  try {
-    sessionStorage.setItem(TOKEN_KEY, ssoToken)
-  } catch {
-    // sessionStorage unavailable (private mode, etc.) -- the in-memory
-    // token still works for the rest of this tab's session.
-  }
-}
+// claude_prompt.txt (v202 -- "Secure SSO Handoff & Session Lifecycle
+// Implementation", reference investigation v201): `ssoToken` is now a
+// short-lived, purpose-specific SSO HANDOFF credential (minted by
+// ems-backend's AuthService.issueQtHandoffToken(), type `qt_handoff`) --
+// never a usable access token on its own, and no longer stored as this
+// tab's `token`/sessionStorage value the way the old EMS-token-forwarding
+// fragment was. It is only ever exchanged, once, inside
+// hydrateFromSsoFragmentToken() below; `token` stays null until that
+// exchange actually succeeds and calls setToken() with the FRESH access
+// token the backend mints at that point.
+let token: string | null = ssoToken ? null : (API_MODE === 'ems' ? readStoredToken() : null)
 
 export function getToken(): string | null {
   return token
@@ -184,22 +185,52 @@ export type MeResult = {
   permissions?: string[]
 }
 
+type QtHandoffExchangeResult = {
+  accessToken: string
+  user?: { id: string; name?: string; email?: string }
+  roles?: string[]
+  permissions?: string[]
+}
+
+// claude_prompt.txt (v202 -- "Secure SSO Handoff & Session Lifecycle
+// Implementation", reference investigation v201): exchanges the `#sso=`
+// fragment's short-lived handoff credential for a real, freshly-minted
+// access token -- the fragment value itself is never usable as a Bearer
+// token (ems-backend's JwtAuthGuard now rejects anything carrying the
+// handoff's `type` claim), so unlike before this is sent in the request
+// BODY, not as an Authorization header. Not exported: only
+// hydrateFromSsoFragmentToken() below calls this.
+async function exchangeQtHandoffToken(handoffToken: string): Promise<QtHandoffExchangeResult> {
+  return request<QtHandoffExchangeResult>(`${EMS_BASE}/auth/qt-handoff/exchange`, {
+    method: 'POST',
+    body: JSON.stringify({ token: handoffToken }),
+    credentials: 'include',
+  })
+}
+
 // claude_prompt.txt ("v185 -- Fix SSO Fragment Authentication & Permission
-// Hydration"): the SSO Fragment handoff's own hydration -- separate from
-// attemptSsoHydrate() above (the *cookie* path, for a direct/bookmarked
-// visit with no fragment and no token yet). A fragment token already came
-// with a real JWT, so this calls GET /auth/me with it as a Bearer header
-// -- the contract that actually accepts one; /auth/sso does not and
-// returns 401 for a Bearer-only caller with no session cookie. Resolves
-// true only once both authentication AND permission hydration succeed;
-// never throws. Single-shot: fragmentHydrationPending is cleared before
-// the request so a remount/retry can't re-fire it or loop.
+// Hydration"; rewritten v202 -- "Secure SSO Handoff & Session Lifecycle
+// Implementation"): the SSO Fragment handoff's own hydration -- separate
+// from attemptSsoHydrate() above (the *cookie* path, for a
+// direct/bookmarked visit with no fragment and no token yet). v201 found
+// the previous version of this function trusted the fragment value itself
+// as the ongoing session token (just validating it via GET /auth/me) --
+// that token was EMS's own, forwarded unchanged, so a QT session's
+// remaining life was whatever was left on EMS's original login, not a
+// fresh 24h. Now the fragment carries a short-lived handoff credential
+// that is only ever exchanged (above) for a brand-new access token with
+// its own fresh 24h lifetime; `setToken()` is only ever called with THAT
+// result, never with the raw fragment value. Resolves true only once both
+// exchange AND permission hydration succeed; never throws. Single-shot:
+// fragmentHydrationPending is cleared before the request so a
+// remount/retry can't re-fire it or loop.
 export async function hydrateFromSsoFragmentToken(): Promise<boolean> {
-  if (API_MODE !== 'ems' || !fragmentHydrationPending) return false
+  if (API_MODE !== 'ems' || !fragmentHydrationPending || !ssoToken) return false
   fragmentHydrationPending = false
 
   try {
-    const result = await request<MeResult>(`${EMS_BASE}/auth/me`)
+    const result = await exchangeQtHandoffToken(ssoToken)
+    setToken(result.accessToken)
     setPermissions(result.permissions)
     return true
   } catch {
