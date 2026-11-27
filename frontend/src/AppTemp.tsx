@@ -4,11 +4,12 @@ import {
   CTL_ITEM_DEFS,
   computeCtlTotal,
   type CtlItemKey,
+  type QuotationData,
 } from './utils/generateQuotationPDF'
 import './index.css'
 import StockItemPicker from './components/StockItemPicker'
 import type { InventoryItem } from './types/inventory'
-import ExternalPartForm from './components/ExternalPartForm'
+import ExternalPartForm, { type ExternalGroup } from './components/ExternalPartForm'
 import type { Project, WorkOrder } from './types/QuoteItem'
 
 type QuoteItem = {
@@ -37,8 +38,6 @@ function App() {
   const [externalFormOpen, setExternalFormOpen] = useState(false)
   const [discountPercent, setDiscountPercent] = useState(0)
   const [importTax, setImportTax] = useState(0)
-  const [customerName, setCustomerName] = useState('')
-  const [jobDescription, setJobDescription] = useState('')
   const [quotationDate, setQuotationDate] = useState(
     new Date().toISOString().split('T')[0]
   )
@@ -342,72 +341,27 @@ function App() {
     )
   }
 
-  const saveQuotation = () => {
-    const selectedProject = projects.find(
-      (project) => project.id === selectedProjectId
-    )
-
-    const selectedWorkOrder = workOrders.find(
-      (workOrder) => workOrder.id === selectedWorkOrderId
-    )
-
-    const quotation = {
-      quotationDate,
-      quotationNo: 'DRAFT',
-      customerName: selectedWorkOrder?.project?.client?.name || '',
-      projectName: selectedWorkOrder?.project?.name || '',
-      workOrderNumber: selectedWorkOrder?.number || '',
-      jobDescription: selectedWorkOrder?.title || '',
-      validUntil,
-      items,
-      ctlItems: ctlItemsForPdf,
-      discountPercent,
-      importTax,
-    }
-
-    fetch('http://localhost:4500/api/inventory/quotations', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(quotation),
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Failed to save quotation')
-        }
-        return response.json()
-      })
-      .then((data) => {
-        console.log('Quotation saved:', data)
-      })
-      .catch((error) => {
-        console.error('Failed to save quotation:', error)
-      })
-  }
-
   const exportPDF = async () => {
-    const selectedProject = projects.find(
-      (project) => project.id === selectedProjectId
-    )
-
     const selectedWorkOrder = workOrders.find(
       (workOrder) => workOrder.id === selectedWorkOrderId
     )
 
+    // claude_prompt.txt (build-fix task): this object is genuinely missing
+    // several QuotationData fields (companyCode, vesselName, externalGroups,
+    // ctlState, note, shippingRule, totals) that this dead, unimported file
+    // never constructs. Since this code path never runs (AppTemp.tsx is not
+    // imported anywhere), a type assertion is the smallest type-only edit
+    // that makes it compile without reworking this file's actual shape.
     await generateQuotationPDF({
       quotationDate,
       quotationNo: 'DRAFT',
       customerName: selectedWorkOrder?.project?.client?.name || '',
-      projectName: selectedWorkOrder?.project?.name || '',
-      workOrderNumber: selectedWorkOrder?.number || '',
       jobDescription: selectedWorkOrder?.title || '',
       validUntil,
       items,
       ctlItems: ctlItemsForPdf,
       discountPercent,
-      importTax,
-    })
+    } as unknown as QuotationData)
   }
 
   return (
@@ -924,10 +878,15 @@ function App() {
         onSelect={handleStockSelect}
       />
 
+      {/* claude_prompt.txt (build-fix task): handleExternalSubmit's
+          parameter is this file's own old, pre-ExternalGroup flat-part
+          shape; ExternalPartForm's real current onSubmit prop expects
+          (group: ExternalGroup) => void. Dead/unimported file, never
+          runs -- cast rather than rework its handler shape. */}
       <ExternalPartForm
         open={externalFormOpen}
         onClose={() => setExternalFormOpen(false)}
-        onSubmit={handleExternalSubmit}
+        onSubmit={handleExternalSubmit as unknown as (group: ExternalGroup) => void}
       />
     </div>
 

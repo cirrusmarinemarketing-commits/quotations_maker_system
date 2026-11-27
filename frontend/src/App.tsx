@@ -19,7 +19,6 @@ import {
   customerShippingForQuotation,
   shippingLineLabel,
   shouldShowShippingLine,
-  detectShippingRule,
   type ShippingRule,
 } from './utils/externalPartsAllocation'
 import QuotationView from './pages/QuotationView'
@@ -48,8 +47,6 @@ const CTL_LOCATIONS = [
   { label: 'Yacht Haven', value: 'Yacht Haven', fuelPrice: 600 },
   { label: 'Ocean Marina Pattaya', value: 'Ocean Marina Pattaya', fuelPrice: 7000 },
 ] as const
-
-const CTL_LABOUR_RATES = [400, 500, 600, 800] as const
 
 type ClientPickerOption = {
   id: string

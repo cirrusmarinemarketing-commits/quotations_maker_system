@@ -19,20 +19,6 @@ function joinWithAnd(items: string[]): string {
 	return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`
 }
 
-// {item list} -- names what's actually on the quotation in the opening
-// sentence. Caps at 5 named items by treating "other required parts" as a
-// synthetic 6th item and handing the whole thing to joinWithAnd -- its own
-// Oxford-comma rule then produces "...E, and other required parts" for
-// free, matching the task's "first 5, then 'and other required parts'"
-// rule without a separate code path.
-function buildItemList(itemNames: string[]): string {
-	if (itemNames.length === 0) return 'the required parts'
-	if (itemNames.length > 5) {
-		return joinWithAnd([...itemNames.slice(0, 5), 'other required parts'])
-	}
-	return joinWithAnd(itemNames)
-}
-
 export type QuotationNoteInput = {
 	jobDescription: string
 	shippingTotal: number
@@ -57,9 +43,7 @@ export function generateQuotationNote({
 	shippingTotal,
 	importTaxTotal,
 	hasLabour,
-	itemNames,
 }: QuotationNoteInput): string {
-	const installationClause = hasLabour ? ' and installation' : ''
 	const description = jobDescription.trim() || 'the items in this quotation'
 
 	const included: string[] = []

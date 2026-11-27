@@ -7,8 +7,6 @@ import {
   computeShippingAllocation,
   customerShippingForQuotation,
   validateExternalGroup,
-  clearStockAllocation,
-  CURRENCY_CONFIG,
   lotShipping,
   VAT_RATE,
   type SourceType,
@@ -360,11 +358,6 @@ function calculateShippingVat(shippingCost: number): number {
   const shippingCents = moneyToCents(roundDecimal(shippingCost, 6))
   return centsToMoney(Math.round(shippingCents * 7 / 100))
 }
-function calculateShippingTotal(shippingCost: number): number {
-  const shippingCents = moneyToCents(roundDecimal(shippingCost, 6))
-  const vatCents = Math.round(shippingCents * 7 / 100)
-  return centsToMoney(shippingCents + vatCents)
-}
 function createEmptyPart(rate = 1, currency: CurrencyCode = 'THB'): ExternalPart {
   const unitCost = 0
   const unitCostTHB = toTHB(unitCost, rate)
@@ -567,10 +560,6 @@ export default function ExternalPartForm({
     () => calculateShippingVat(shippingCost),
     [shippingCost]
   )
-  const shippingTotal = useMemo(
-    () => calculateShippingTotal(shippingCost),
-    [shippingCost]
-  )
   // const groupTotal = useMemo(
   //   () => roundDecimal(partsSubtotal + shippingTotal + importTax, 6),
   //   [partsSubtotal, shippingTotal, importTax]
@@ -604,7 +593,6 @@ export default function ExternalPartForm({
       ),
     [parts, shippingCost, shippingCostFc, containsStockItems, currency, exchangeRate, storedTransferFee]
   )
-  const onQuotationImportTax = calculatedImportTax
   const groupTotal = useMemo(
     () => roundDecimal(partsSubtotal + onQuotationShipping + calculatedImportTax, 3),
     [partsSubtotal, onQuotationShipping, calculatedImportTax]
@@ -954,12 +942,6 @@ export default function ExternalPartForm({
     onSubmit(group)
     resetForm()
   }
-  const handleContainsStockItemsChange = useCallback((checked: boolean) => {
-    setContainsStockItems(checked)
-    if (!checked) {
-      setParts((prev) => clearStockAllocation(prev))
-    }
-  }, [])
   const toggleHasStockPortion = useCallback(
     (id: string, checked: boolean) => {
       setParts((prev) =>

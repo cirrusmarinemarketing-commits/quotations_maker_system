@@ -22,28 +22,6 @@ import {
 	type CtlItemKey,
 } from './quotationPdfConfig'
 
-// Stock items may still carry a brand from the database (see App.tsx's
-// StockQuoteItem) -- this PDF never renders it, so it's not part of the
-// shape this module needs to read. `id` is required only to satisfy
-// buildQuotationRows's QuotationStockItem shape (quotationRows.ts) -- the
-// real objects passed in (App.tsx's StockQuoteItem) always have one.
-type QuoteItem = {
-	id: string
-	source: 'stock' | 'external'
-	partName: string
-	qty: number
-	unit: string
-	unitPrice: number
-	sourceType?: 'import' | 'local_supplier' | 'local_purchase'
-	shippingIncluded?: boolean
-	estimatedDelivery?: string
-	importDutyIncluded?: boolean
-	customsClearanceIncluded?: boolean
-	additionalTransportIncluded?: boolean
-	installationIncluded?: boolean
-	warranty?: string
-}
-
 // Re-export CTL stuff so existing imports still work
 export { CTL_MARKUP, CTL_ITEM_DEFS, computeCtlTotal }
 export type { CtlItemKey }
@@ -133,15 +111,6 @@ const loadImageAsDataUrl = (url: string): Promise<string> =>
 					reader.readAsDataURL(blob)
 				})
 		)
-
-const todayTH = () => {
-	const d = new Date()
-	const dd = String(d.getDate()).padStart(2, '0')
-	const mm = String(d.getMonth() + 1).padStart(2, '0')
-	const yyyy = d.getFullYear()
-
-	return `${dd}/${mm}/${yyyy}`
-}
 
 // ============================================================
 // PDF GENERATOR
