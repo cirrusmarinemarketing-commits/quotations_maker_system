@@ -1126,20 +1126,31 @@ function App() {
         number = saved.number
       }
 
-      const selectedCompany = companies.find(
-        (company) => company.id === companyId
-      )
-      const companyCode = selectedCompany?.code?.toUpperCase()
-
-      if (!companyCode || !['CA', 'CM', 'CS'].includes(companyCode)) {
-        throw new Error(
-          'Cannot generate PDF: selected company must have a valid code (CA, CM, or CS).'
-        )
+      // [Companies -> core migration, claude_prompt.txt] Removed the
+      // hardcoded `['CA','CM','CS'].includes(companyCode)` allowlist --
+      // company codes are no longer a fixed 3-value union (core.companies
+      // is real, queryable data; "do not add a fourth company" is a
+      // business rule for this round, not something this gate should
+      // enforce by hardcoding exactly three literals). The company
+      // picker already only offers real, active companies from GET
+      // /companies, so the only thing left to actually guard here is that
+      // one was selected at all. generateQuotationPDF now takes
+      // `companyId` (via buildQuotationPayload()'s own existing
+      // `companyId` field, already spread in below) and resolves the
+      // rest itself from GET /companies/:id.
+      if (!companyId) {
+        throw new Error('Cannot generate PDF: a company must be selected.')
       }
 
       const quotation = {
         ...buildQuotationPayload(),
-        companyCode: companyCode as 'CA' | 'CM' | 'CS',
+        // Overrides buildQuotationPayload()'s own `companyId: companyId ||
+        // undefined` field with the already-guarded (non-empty) value --
+        // that function's return type keeps `companyId` as `string |
+        // undefined` since it's used standalone elsewhere without this
+        // guard; generateQuotationPDF's QuotationData requires a real
+        // `string`.
+        companyId,
         quotationNo: number,
         // claude_prompt.txt ("shipping price rule B"): PDF-generation input
         // only -- buildQuotationPayload()'s own return value is what's sent

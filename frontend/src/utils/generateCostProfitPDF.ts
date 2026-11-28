@@ -1,8 +1,9 @@
 import jsPDF from 'jspdf'
 import { SARABUN_REGULAR_BASE64, SARABUN_BOLD_BASE64 } from '../assets/fonts/sarabunBase64'
 import { CIRRUS_LOGO_PNG_BASE64 } from '../assets/cirrusLogoBase64'
-import { COMPANY, PDF_LAYOUT } from './quotationPdfConfig'
-import type { CostProfitQuotation, CostProfitGroup, CostProfitLine } from '../services/api'
+import { PDF_LAYOUT } from './quotationPdfConfig'
+import { api } from '../services/api'
+import type { CostProfitQuotation, CostProfitGroup, CostProfitLine, Company } from '../services/api'
 
 type Basis = 'quoted' | 'bank'
 
@@ -125,7 +126,18 @@ function profitFill(profit: number | null): [number, number, number] | null {
   return profit >= 0 ? PROFIT_BG : LOSS_BG
 }
 
-export function buildCostProfitPDFDoc(quotation: CostProfitQuotation, basis: Basis, pdfIn?: jsPDF): jsPDF {
+// [Companies -> core migration, claude_prompt.txt] `activeCompanies`
+// replaces the old hardcoded COMPANY.companies name list in the header --
+// passed in (not fetched here) so this function, which supports being
+// called repeatedly onto the same `pdfIn` document (a batch/merge use),
+// doesn't refetch the same unchanging list once per quotation. The one
+// real caller, generateCostProfitPDF below, fetches it once.
+export function buildCostProfitPDFDoc(
+  quotation: CostProfitQuotation,
+  basis: Basis,
+  pdfIn?: jsPDF,
+  activeCompanies: Company[] = [],
+): jsPDF {
   const pdf = pdfIn ?? new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
 
   pdf.addFileToVFS('Sarabun-Regular.ttf', SARABUN_REGULAR_BASE64)
@@ -182,8 +194,8 @@ export function buildCostProfitPDFDoc(quotation: CostProfitQuotation, basis: Bas
     pdf.addImage(CIRRUS_LOGO_PNG_BASE64, 'PNG', margin, logoY, logoWidth, logoHeight)
 
     setFont(7, false)
-    COMPANY.companies.forEach((company, index) => {
-      pdf.text(company, margin + logoWidth + 3, logoY + 2 + index * 4)
+    activeCompanies.forEach((company, index) => {
+      pdf.text(company.name, margin + logoWidth + 3, logoY + 2 + index * 4)
     })
     const dateY = logoY + logoHeight
     const qnumY = dateY - 4
@@ -601,6 +613,7 @@ export function buildCostProfitPDFDoc(quotation: CostProfitQuotation, basis: Bas
   return pdf
 }
 
-export function generateCostProfitPDF(quotation: CostProfitQuotation, basis: Basis): void {
-  buildCostProfitPDFDoc(quotation, basis).save(`Cost & Profit - ${quotation.number}.pdf`)
+export async function generateCostProfitPDF(quotation: CostProfitQuotation, basis: Basis): Promise<void> {
+  const activeCompanies = await api.listCompanies()
+  buildCostProfitPDFDoc(quotation, basis, undefined, activeCompanies).save(`Cost & Profit - ${quotation.number}.pdf`)
 }

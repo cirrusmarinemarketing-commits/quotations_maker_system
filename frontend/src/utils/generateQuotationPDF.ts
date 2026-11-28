@@ -11,10 +11,9 @@ import {
 	type PdfRow,
 } from './quotationRows'
 import { calculateEstimatedDelivery } from '../utils/estimatedDelivery'
+import { api } from '../services/api'
 
 import {
-	COMPANY,
-	BANKS,
 	PDF_LAYOUT,
 	CTL_MARKUP,
 	CTL_ITEM_DEFS,
@@ -36,7 +35,11 @@ export type CtlItem = {
 }
 
 export type QuotationData = {
-	companyCode: 'CA' | 'CM' | 'CS'
+	// [Companies -> core migration, claude_prompt.txt] Replaces
+	// `companyCode: 'CA'|'CM'|'CS'` -- the generator now fetches the real
+	// company record (and its bank accounts) from GET /companies/:id by
+	// this id, instead of looking up a hardcoded BANKS[companyCode] entry.
+	companyId: string
 	quotationNo: string
 	quotationDate: string
 	clientId?: string
@@ -126,6 +129,21 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 	const logoDataUrl = await loadImageAsDataUrl(cirrusLogoUrl)
 	const LOGO_ASPECT = 824 / 226
+
+	// [Companies -> core migration, claude_prompt.txt] "make the PDF code
+	// load the same fields from GET /companies/:id (default bank account =
+	// is_default) instead." The header's company-name list is NOT specific
+	// to this quotation's own company (it always listed all 4 group legal
+	// entities, unconditionally -- confirmed by reading the old COMPANY
+	// constant) -- GET /companies (active only) replaces that. The bank
+	// block IS this quotation's own company specifically -- GET
+	// /companies/:id replaces the old BANKS[companyCode] lookup.
+	const [activeCompanies, companyDetail] = await Promise.all([
+		api.listCompanies(),
+		api.getCompany(data.companyId),
+	])
+	const defaultBankAccount =
+		companyDetail.bankAccounts.find((account) => account.isDefault) ?? companyDetail.bankAccounts[0]
 
 	const FOOTER_HEIGHT = PDF_LAYOUT.footer.height
 	const FOOTER_BOTTOM = PDF_LAYOUT.footer.bottomMargin
@@ -236,8 +254,8 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 		pdf.setFont('helvetica', 'normal')
 		pdf.setFontSize(7)
 
-		COMPANY.companies.forEach((company, index) => {
-			pdf.text(company, logoX + logoWidth + 3, y + 2 + index * 4)
+		activeCompanies.forEach((company, index) => {
+			pdf.text(company.name, logoX + logoWidth + 3, y + 2 + index * 4)
 		})
 
 		setFont(9)
@@ -1235,14 +1253,19 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		setFont(8)
 
-		const bank = BANKS[data.companyCode]
+		// [Companies -> core migration] bank.address/bank.tel used to be the
+		// COMPANY's own address/tel, duplicated into each BANKS[code] entry
+		// (confirmed by reading the old constant) rather than sourced from
+		// COMPANY itself -- now read directly from the company record,
+		// which is the one real source for them either way.
+		const bank = defaultBankAccount
 		const bankLines = [
-			`Bank Name : ${bank.bankName} (${bank.branch})`,
-			`Bank Address : ${bank.bankAddress}`,
-			`A/C Name : ${bank.accountName}`,
-			`A/C No : ${bank.accountNo} (Savings Account)   ;   Swift code : ${bank.swift}`,
-			`Address : ${bank.address}`,
-			`Tel : ${bank.tel}`,
+			`Bank Name : ${bank?.bankName ?? '—'} (${bank?.branch ?? '—'})`,
+			`Bank Address : ${bank?.bankAddress ?? '—'}`,
+			`A/C Name : ${bank?.accountName ?? '—'}`,
+			`A/C No : ${bank?.accountNo ?? '—'} (${bank?.accountType ?? 'Savings Account'})   ;   Swift code : ${bank?.swift ?? '—'}`,
+			`Address : ${companyDetail.address ?? '—'}`,
+			`Tel : ${companyDetail.tel ?? '—'}`,
 		]
 
 		const firstLineY =

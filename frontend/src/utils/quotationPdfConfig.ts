@@ -1,57 +1,15 @@
 // ============================================================
-// PDF LAYOUT & COMPANY / BANK CONFIGURATION
+// PDF LAYOUT CONFIGURATION
 // ============================================================
-
-export const COMPANY = {
-  companies: [
-    'AIR CONDITIONING & REFRIGERATION CO. LTD.',
-    'CONSTRUCTION & COMMUNICATIONS CO. LTD.',
-    'MARINE CO. LTD.',
-    'MARINE SERVICES CO. LTD.',
-  ],
-  address: 'Phuket, Thailand',
-  tel: '+66 (0)76 XXX XXX',
-  email: 'info@cirrusmarine.com',
-  website: 'www.cirrusmarine.com',
-}
-
-export const BANKS = {
-  CA: {
-    bankName: 'Bangkok Bank Public Company Limited',
-    branch: 'Phuket Branch',
-    bankAddress: '22 Phangnga Rd, Tambon Talat Yai, Mueang Phuket District, Phuket 83000',
-    accountName: 'CIRRUS AIR CONDITIONING & REFRIGERATION CO., LTD.',
-    accountNo: '264-4-50133-6',
-    swift: 'BKKBTHBK',
-    address: '58/23 Moo.6, Thepkasattri Rd., Tombon Ratsada, Muang Phuket 83000',
-    tel: '+66 76-601-184, +66 76-601-185',
-    taxId: '',
-  },
-  CM: {
-    bankName: 'Bangkok Bank Public Company Limited',
-    branch: 'Phuket Branch',
-    bankAddress: '22 Phangnga Rd, Tambon Talat Yai, Mueang Phuket District, Phuket 83000',
-    accountName: 'Cirrus Marine Co., Ltd.',
-    accountNo: '264-4-50132-8',
-    swift: 'BKKBTHBK',
-    address: '58/24 Moo.6, Thepkasattri Rd., Tombon Ratsada, Muang Phuket 83000',
-    tel: '+66 76-601-184, +66 76-601-185',
-    taxId: '0835550008982',
-  },
-  CS: {
-    bankName: 'Siam Commercial Bank Plc.',
-    branch: 'Phuket Boat Lagoon Sub Branch',
-    bankAddress: '14/1 Moo.2, Thepkasatri Rd., Tombon Koh Kaew, Muang Phuket 83000',
-    accountName: 'Cirrus Marine Services Co., Ltd.',
-    accountNo: '886-217160-5',
-    swift: 'SICOTHBK',
-    address: '58/24 Moo.6, Thepkasattri Rd., Tombon Ratsada, Muang Phuket 83000',
-    tel: '+66 76-601-184, +66 76-601-185',
-    taxId: '0835560018123',
-  },
-} as const
-
-export type CompanyCode = keyof typeof BANKS
+// [Companies -> core migration, claude_prompt.txt] COMPANY, BANKS,
+// CompanyCode, BankInfo, CompanyInfo, COMPANY_CONFIGS, and
+// getCompanyConfig (all hardcoded company/bank data) have been removed
+// from this file -- generateQuotationPDF.ts now loads the same fields
+// from GET /companies/:id (default bank account = is_default) instead,
+// and the header's company-name list from GET /companies. COMPANY_CONFIGS/
+// CompanyInfo/getCompanyConfig had zero consumers anywhere in this app
+// even before this change (confirmed by search) -- already dead code,
+// not something this migration made unused.
 
 export const PDF_LAYOUT = {
   page: {
@@ -193,107 +151,3 @@ export const CTL_ITEM_DEFS: {
 export const computeCtlTotal = (price: number) =>
   Math.ceil(price * (1 + CTL_MARKUP) * 100) / 100
 
-export type BankInfo = {
-  bankName: string
-  bankAddress: string
-  accountName: string
-  accountNo: string
-  swift: string
-  accountType: string
-  address: string
-  tel: string
-}
-
-export type CompanyInfo = {
-  id: string
-  code: 'CA' | 'CM' | 'CS'
-  name: string
-  address: string
-  headOffice: string
-  taxId: string
-  tel: string
-  email: string
-  website: string
-  bank: BankInfo
-}
-
-const COMMON_TEL = '+66 76-601-184, +66 76-601-185'
-const COMMON_EMAIL = 'info@cirrusmarine.com'
-const COMMON_WEBSITE = 'www.cirrusmarine.com'
-const COMMON_ADDRESS = '58/24 Moo.6, Thepkasattri Rd., Tambon Ratsada, Mueang Phuket, Phuket 83000'
-
-export const COMPANY_CONFIGS: Record<string, CompanyInfo> = {
-  CA: {
-    id: 'CA',
-    code: 'CA',
-    name: 'CIRRUS AIR CONDITIONING & REFRIGERATION CO., LTD.',
-    address: '58/23 Moo.6, Thepkasattri Rd., Tambon Ratsada, Mueang Phuket, Phuket 83000',
-    headOffice: 'Head Office',
-    taxId: '',
-    tel: COMMON_TEL,
-    email: COMMON_EMAIL,
-    website: COMMON_WEBSITE,
-    bank: {
-      bankName: 'Bangkok Bank Public Company Limited',
-      bankAddress: '22 Phangnga Rd., Tambon Talat Yai, Mueang Phuket District, Phuket 83000',
-      accountName: 'CIRRUS AIR CONDITIONING & REFRIGERATION CO., LTD.',
-      accountNo: '264-4-50133-6',
-      swift: 'BKKBTHBK',
-      accountType: 'Savings Account',
-      address: '58/23 Moo.6, Thepkasattri Rd., Tambon Ratsada, Mueang Phuket, Phuket 83000',
-      tel: COMMON_TEL,
-    },
-  },
-  CM: {
-    id: 'CM',
-    code: 'CM',
-    name: 'CIRRUS MARINE CO., LTD.',
-    address: COMMON_ADDRESS,
-    headOffice: 'Head Office',
-    taxId: '0835550008982',
-    tel: COMMON_TEL,
-    email: COMMON_EMAIL,
-    website: COMMON_WEBSITE,
-    bank: {
-      bankName: 'Bangkok Bank Public Company Limited',
-      bankAddress: '22 Phangnga Rd., Tambon Talat Yai, Mueang Phuket District, Phuket 83000',
-      accountName: 'Cirrus Marine Co., Ltd.',
-      accountNo: '264-4-50132-8',
-      swift: 'BKKBTHBK',
-      accountType: 'Savings Account',
-      address: COMMON_ADDRESS,
-      tel: COMMON_TEL,
-    },
-  },
-  CS: {
-    id: 'CS',
-    code: 'CS',
-    name: 'CIRRUS MARINE SERVICES CO., LTD.',
-    address: COMMON_ADDRESS,
-    headOffice: 'Head Office',
-    taxId: '0835560018123',
-    tel: COMMON_TEL,
-    email: COMMON_EMAIL,
-    website: COMMON_WEBSITE,
-    bank: {
-      bankName: 'Siam Commercial Bank Plc.',
-      bankAddress: '14/1 Moo.2, Thepkasattri Rd., Tambon Koh Kaew, Mueang Phuket, Phuket 83000',
-      accountName: 'Cirrus Marine Services Co., Ltd.',
-      accountNo: '886-217160-5',
-      swift: 'SICOTHBK',
-      accountType: 'Savings Account',
-      address: COMMON_ADDRESS,
-      tel: COMMON_TEL,
-    },
-  },
-}
-
-export const getCompanyConfig = (companyId?: string): CompanyInfo => {
-  const company = companyId ? COMPANY_CONFIGS[companyId] : undefined
-
-  if (!company) {
-    throw new Error(`Company information not found for companyId: ${companyId ?? 'undefined'}`)
-  }
-
-  return company
-}

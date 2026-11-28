@@ -7,6 +7,44 @@ export type Company = {
   isActive: boolean
 }
 
+// [Companies -> core migration, claude_prompt.txt] Mirrors ems-backend's
+// GET /companies/:id response shape exactly -- used only by the PDF
+// generator's bank-information block (generateQuotationPDF.ts), which
+// needs the fuller company record plus its bank accounts, not just the
+// id/name/code/isActive shape `Company` above already covers for the
+// company picker/list pages.
+export type CompanyBankAccount = {
+  id: string
+  companyId: string
+  bankName: string
+  branch: string | null
+  bankAddress: string | null
+  accountName: string | null
+  accountNo: string | null
+  swift: string | null
+  accountType: string | null
+  isDefault: boolean
+  isActive: boolean
+}
+
+export type CompanyDetail = {
+  id: string
+  code: string
+  barcodeLetter: string | null
+  name: string
+  taxId: string | null
+  address: string | null
+  headOffice: string | null
+  tel: string | null
+  email: string | null
+  website: string | null
+  description: string | null
+  logoUrl: string | null
+  imageUrl: string | null
+  isActive: boolean
+  bankAccounts: CompanyBankAccount[]
+}
+
 export const API_MODE: ApiMode =
   (import.meta.env.VITE_API_MODE as string | undefined) === 'ems' ? 'ems' : 'legacy'
 
@@ -401,8 +439,15 @@ function clientsUrl(): string {
   return `${EMS_BASE}/sales/quotations/clients`
 }
 
+// [Companies -> core migration, claude_prompt.txt] inventory.companies no
+// longer exists -- repointed from the old CRUD controller's path
+// (/inventory/companies, removed) to the new read-only /companies.
 function companiesUrl(): string {
-  return `${EMS_BASE}/inventory/companies`
+  return `${EMS_BASE}/companies`
+}
+
+function companyDetailUrl(id: string): string {
+  return `${EMS_BASE}/companies/${id}`
 }
 
 function unitsUrl(): string {
@@ -697,6 +742,7 @@ export const api = {
 
   listClients: (): Promise<unknown[]> => request(clientsUrl()),
   listCompanies: (): Promise<Company[]> => request(companiesUrl()),
+  getCompany: (id: string): Promise<CompanyDetail> => request(companyDetailUrl(id)),
 
   listExchangeRates: (date: string): Promise<unknown[]> => request(exchangeRateUrl(date)),
 
