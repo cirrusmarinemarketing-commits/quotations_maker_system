@@ -2455,6 +2455,58 @@ tbody tr:hover td {
   font-weight: 700;
 }
 
+.qt-create #quotation-details-section .qt-details-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.qt-create #quotation-details-section .qt-required-legend {
+  margin-left: 0;
+}
+
+.qt-create #quotation-details-section .qt-details-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #BAE6FD;
+  border-radius: 8px;
+  background: #FFF;
+  color: #0369A1;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qt-create #quotation-details-section .qt-details-refresh:hover:not(:disabled) {
+  color: #075985;
+}
+
+.qt-create #quotation-details-section .qt-details-refresh:focus-visible {
+  outline: 2px solid #0284C7;
+  outline-offset: 2px;
+}
+
+.qt-create #quotation-details-section .qt-details-refresh:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.qt-create #quotation-details-section .qt-details-refresh svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .qt-create .section-header > div:first-child {
   display: flex;
   align-items: baseline;

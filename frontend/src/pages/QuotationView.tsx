@@ -18,6 +18,8 @@ type Quotation = {
   status: string
   currency: string
   project_id: string | null
+  customer_name?: string | null
+  customerName?: string | null
   description: string | null
   parts_subtotal: string
   shipping_total: string
@@ -404,7 +406,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
               </span>
             </div>
             <p className="qv-subtitle">
-              {[companyName, customer?.name, vessel?.name]
+              {[companyName, customer?.name || quotation.customer_name || quotation.customerName, vessel?.name]
                 .filter(Boolean)
                 .join(' · ') || 'No customer'}
             </p>
@@ -493,7 +495,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
           <div className="qv-meta qv-meta-inset">
             <div>
               <span>Customer</span>
-              <strong>{customer?.name || '—'}</strong>
+              <strong>{customer?.name || quotation.customer_name || quotation.customerName || '—'}</strong>
             </div>
             <div>
               <span>Vessel</span>

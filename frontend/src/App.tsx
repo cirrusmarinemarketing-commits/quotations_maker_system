@@ -157,6 +157,50 @@ function App() {
   const [checkingSso, setCheckingSso] = useState(() => api.mode === 'ems')
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyId] = useState('');
+  const [refreshingDetails, setRefreshingDetails] = useState(false)
+  const companyIdRef = useRef(companyId)
+  const companiesRef = useRef(companies)
+  companyIdRef.current = companyId
+  companiesRef.current = companies
+
+  const refreshDetailsLists = useCallback(async () => {
+    if (api.mode !== 'ems') return
+
+    setRefreshingDetails(true)
+    try {
+      const [companyResult, vesselResult, projectResult] = await Promise.allSettled([
+        api.listCompanies(),
+        api.listVessels(),
+        api.listProjects(),
+      ])
+
+      if (companyResult.status === 'fulfilled') {
+        const refreshed = companyResult.value.filter((company) => company.isActive)
+        const selectedId = companyIdRef.current
+        const selectedCompany = companiesRef.current.find((company) => company.id === selectedId)
+        if (selectedCompany && !refreshed.some((company) => company.id === selectedId)) {
+          refreshed.push(selectedCompany)
+        }
+        setCompanies(refreshed)
+      } else {
+        console.error('Failed to refresh companies:', companyResult.reason)
+      }
+
+      if (vesselResult.status === 'fulfilled') {
+        setVessels(vesselResult.value as Vessel[])
+      } else {
+        console.error('Failed to refresh vessels:', vesselResult.reason)
+      }
+
+      if (projectResult.status === 'fulfilled') {
+        setProjects(projectResult.value as Project[])
+      } else {
+        console.error('Failed to refresh projects:', projectResult.reason)
+      }
+    } finally {
+      setRefreshingDetails(false)
+    }
+  }, [])
 
   const [labourStaff, setLabourStaff] =
     useState<LabourStaffCounts>(() => ({ ...DEFAULT_LABOUR_STAFF }))
@@ -209,12 +253,12 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (api.mode !== 'ems') return
+    if (api.mode !== 'ems' || !loggedIn) return
 
     api.listCompanies()
       .then((data) => setCompanies(data.filter((company) => company.isActive)))
       .catch((error) => console.error('Failed to load companies:', error))
-  }, [])
+  }, [loggedIn])
 
   const [ctlState, setCtlState] = useState<Record<CtlItemKey, CtlRowState>>(() =>
     Object.fromEntries(
@@ -380,7 +424,7 @@ function App() {
         setCompanyId(quotation.company_id || quotation.companyId || '')
         setQuotationNo(quotation.number || '')
         setQuotationDate(quotation.issue_date || bangkokToday())
-        setCustomerName(customer?.name || '')
+        setCustomerName(customer?.name || quotation.customer_name || quotation.customerName || '')
         setClientId(customer?.id || quotation.client_id || null)
         setProjectName(project?.name || '')
         setSelectedProjectId(project?.id || '')
@@ -918,12 +962,12 @@ function App() {
 
     if (!companyId) errors.push('Company')
     if (!quotationDate) errors.push('Quotation Date')
-    if (!clientId) errors.push('Customer')
+    if (!customerName.trim()) errors.push('Customer')
     if (!jobDescription.trim()) errors.push('Job Description')
     if (!hasQuotationLines) errors.push('At least one quotation item')
 
     return errors
-  }, [companyId, quotationDate, clientId, jobDescription, hasQuotationLines])
+  }, [companyId, quotationDate, customerName, jobDescription, hasQuotationLines])
 
   const canSave = validationErrors.length === 0
 
@@ -1118,6 +1162,12 @@ function App() {
     setExporting(true)
 
     try {
+      const currentUser = await api.getCurrentUser()
+      const issuerName = currentUser.user?.name?.trim()
+      if (!issuerName) {
+        throw new Error('Cannot generate PDF: issuer name is unavailable.')
+      }
+
       let number = quotationNo
 
       if (!quotationId) {
@@ -1152,6 +1202,7 @@ function App() {
         // `string`.
         companyId,
         quotationNo: number,
+        issuerName,
         // claude_prompt.txt ("shipping price rule B"): PDF-generation input
         // only -- buildQuotationPayload()'s own return value is what's sent
         // as the save payload (see saveQuotation above), and this field is
@@ -1321,9 +1372,26 @@ function App() {
               <p>Company, customer, project, and dates</p>
             </div>
 
-            <p className="qt-required-legend">
-              <span aria-hidden="true">*</span> Required field
-            </p>
+            <div className="qt-details-header-actions">
+              <p className="qt-required-legend">
+                <span aria-hidden="true">*</span> Required field
+              </p>
+              {api.mode === 'ems' && (
+                <button
+                  type="button"
+                  className="qt-details-refresh"
+                  onClick={() => void refreshDetailsLists()}
+                  disabled={refreshingDetails}
+                  aria-label="Refresh details lists"
+                  title="Refresh details lists"
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M16.2 7.4A6.5 6.5 0 0 0 4.8 5.6L3 7.4M3.8 12.6a6.5 6.5 0 0 0 11.4 1.8L17 12.6M3 4.5v2.9h2.9M17 15.5v-2.9h-2.9" />
+                  </svg>
+                  <span>Refresh</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="form-grid">

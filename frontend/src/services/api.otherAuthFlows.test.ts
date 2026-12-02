@@ -50,6 +50,29 @@ describe('Manual Login request contract (v189)', () => {
   })
 })
 
+describe('Current user profile for quotation issuer', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    delete (globalThis as any).fetch
+    setToken(null)
+  })
+
+  it('reads the authenticated display name from GET /auth/me', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ user: { id: 'user-1', name: 'Issuer Example' } }),
+    })
+    ;(globalThis as any).fetch = fetchMock
+    setToken('issuer-test-token')
+
+    const result = await api.getCurrentUser()
+
+    expect(result.user?.name).toBe('Issuer Example')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/auth/me')
+    expect(fetchMock.mock.calls[0][1]?.headers?.Authorization).toBe('Bearer issuer-test-token')
+  })
+})
+
 describe('Manual Login permission hydration (unchanged since v185, #6)', () => {
   beforeEach(() => {
     clearSession()

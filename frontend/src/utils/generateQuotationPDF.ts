@@ -40,6 +40,7 @@ export type QuotationData = {
 	// company record (and its bank accounts) from GET /companies/:id by
 	// this id, instead of looking up a hardcoded BANKS[companyCode] entry.
 	companyId: string
+	issuerName?: string
 	quotationNo: string
 	quotationDate: string
 	clientId?: string
@@ -1132,7 +1133,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 		setFont(6.2)
 
 		pdf.text(
-			'(..............................................)',
+			data.issuerName || '(..............................................)',
 			signatureX,
 			topY + 8
 		)

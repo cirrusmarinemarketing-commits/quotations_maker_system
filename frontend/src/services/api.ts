@@ -763,6 +763,8 @@ export const api = {
   login: (username: string, password: string): Promise<LoginResult> =>
     request(`${EMS_BASE}/auth/login`, { method: 'POST', body: JSON.stringify({ username, password }), credentials: 'include' }),
 
+  getCurrentUser: (): Promise<MeResult> => request(`${EMS_BASE}/auth/me`),
+
   getCostProfit: (month: string, statuses: QuotationStatus[]): Promise<CostProfitReport> =>
     request(`${EMS_BASE}/sales/reports/cost-profit?month=${encodeURIComponent(month)}&statuses=${statuses.join(',')}`),
 
