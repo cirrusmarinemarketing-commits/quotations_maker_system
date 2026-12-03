@@ -13,6 +13,7 @@ import ExternalPartForm, {
 } from './components/ExternalPartForm'
 import { buildQuotationRows, computeQuotationTotals } from './utils/quotationRows'
 import { generateQuotationNote } from './utils/quotationNoteTemplate'
+import { hasPartOrLabour } from './quotationSaveValidation'
 import type { Project, Vessel } from './types/QuoteItem'
 import ComboInput from './components/ComboInput'
 import {
@@ -937,25 +938,10 @@ function App() {
     setNoteDirty(false)
   }, [generatedNote])
 
-  const hasQuotationLines = useMemo(() => {
-    if (items.length > 0) return true
-
-    if (externalGroups.some((g) => g.parts.some((p) => p.qty > 0))) {
-      return true
-    }
-
-    if (
-      CTL_ITEM_DEFS.some(
-        (def) =>
-          ctlState[def.key].included &&
-          getCtlBasePrice(def.key, ctlState[def.key]) > 0
-      )
-    ) {
-      return true
-    }
-
-    return false
-  }, [items, externalGroups, ctlState])
+  const hasQuotationLines = useMemo(
+    () => hasPartOrLabour({ items, externalGroups, ctlItems: ctlItemsForPdf }),
+    [items, externalGroups, ctlItemsForPdf]
+  )
 
   const validationErrors = useMemo(() => {
     const errors: string[] = []
@@ -964,7 +950,7 @@ function App() {
     if (!quotationDate) errors.push('Quotation Date')
     if (!customerName.trim()) errors.push('Customer')
     if (!jobDescription.trim()) errors.push('Job Description')
-    if (!hasQuotationLines) errors.push('At least one quotation item')
+    if (!hasQuotationLines) errors.push('At least one Part or Labour is required')
 
     return errors
   }, [companyId, quotationDate, customerName, jobDescription, hasQuotationLines])
@@ -983,7 +969,7 @@ function App() {
     'Quotation Date': quotationDateFieldRef,
     Customer: customerFieldRef,
     'Job Description': jobDescriptionFieldRef,
-    'At least one quotation item': addItemsButtonRef,
+    'At least one Part or Labour is required': addItemsButtonRef,
   }
   const focusErrorSummary = useCallback(() => {
     errorSummaryRef.current?.focus()
