@@ -3007,6 +3007,52 @@ tbody tr:hover td {
   color: #0F172A;
 }
 
+.qt-create .ctl-card .ctl-price-editor {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.qt-create .ctl-card .ctl-price-input {
+  width: 100%;
+  min-width: 92px;
+  max-width: 160px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  color: #0F172A;
+  background: #FFFFFF;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.qt-create .ctl-card .ctl-price-input:focus {
+  border-color: #0284C7;
+  outline: 2px solid #0284C7;
+  outline-offset: 1px;
+}
+
+.qt-create .ctl-card .ctl-price-reset {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #BAE6FD;
+  border-radius: 8px;
+  color: #0369A1;
+  background: #FFFFFF;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.qt-create .ctl-card .ctl-price-reset:focus-visible {
+  outline: 2px solid #0284C7;
+  outline-offset: 1px;
+}
+
 .qt-create .ctl-card tfoot td,
 .qt-create .ctl-card tbody tr:last-child td {
   background: #F8FAFC;

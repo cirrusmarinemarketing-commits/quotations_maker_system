@@ -31,6 +31,12 @@ import {
   DEFAULT_LABOUR_STAFF,
   type LabourStaffCounts,
 } from './utils/ctlConfig'
+import {
+  getEffectiveCtlBasePrice,
+  parseManualCtlPrice,
+  restoreCtlPriceState,
+  saveCtlPriceState,
+} from './utils/ctlPricing'
 
 
 const CTL_LOCATIONS = [
@@ -80,6 +86,7 @@ const DEFAULT_WORKING_HOURS_PER_DAY = 8
 type CtlRowState = {
   included: boolean
   price: number
+  priceOverridden?: boolean
   note: string
   days: number
   technicians: number
@@ -268,6 +275,7 @@ function App() {
         {
           included: false,
           price: 0,
+          priceOverridden: false,
           note: '',
           days: 1,
           technicians: 1,
@@ -279,6 +287,7 @@ function App() {
       ])
     ) as Record<CtlItemKey, CtlRowState>
   )
+  const [ctlPriceDrafts, setCtlPriceDrafts] = useState<Partial<Record<CtlItemKey, string>>>({})
 
   const updateCtlRow = useCallback(
     (key: CtlItemKey, patch: Partial<CtlRowState>) => {
@@ -289,6 +298,18 @@ function App() {
     },
     []
   )
+
+  const invalidateCalculatedCtlPrices = useCallback((keys: CtlItemKey[]) => {
+    setCtlState((current) => {
+      const next = { ...current }
+      keys.forEach((key) => {
+        if (next[key].priceOverridden !== true) {
+          next[key] = { ...next[key], priceOverridden: false }
+        }
+      })
+      return next
+    })
+  }, [])
 
   const setLabourDays = useCallback((days: number) => {
     setCtlState((current) => {
@@ -304,7 +325,8 @@ function App() {
         labour: { ...labour, days: clampedDays, dayDescriptions },
       }
     })
-  }, [])
+    invalidateCalculatedCtlPrices(['consumable', 'traveling', 'gasoline', 'labour'])
+  }, [invalidateCalculatedCtlPrices])
 
   const setLabourDayDescription = useCallback(
     (dayIndex: number, description: string) => {
@@ -325,18 +347,11 @@ function App() {
   )
 
   const getCtlBasePrice = (key: CtlItemKey, row: CtlRowState) => {
-    const days = ctlState.labour.days
-    const staffCounts = labourStaff
-    const staffCount = Object.values(staffCounts).reduce((sum, count) => sum + count, 0)
-    const labourRateTotal = CTL_CONFIG.labour.rates.reduce(
-      (sum, item) => sum + item.rate * (staffCounts[item.key] || 0), 0,
-    )
-
-    if (key === 'consumable') return staffCount * CTL_CONFIG.consum.ratePerPersonPerDay * days
-    if (key === 'traveling') return labourRateTotal * days
-    if (key === 'gasoline') return row.ratePerDay * row.days
-    if (key === 'labour') return labourRateTotal * row.workingHoursPerDay * days
-    return row.price
+    return getEffectiveCtlBasePrice(key, row, {
+      staffCounts: labourStaff,
+      workDays: ctlState.labour.days,
+      location,
+    })
   }
 
   const ctlItemsForPdf = useMemo(
@@ -371,6 +386,7 @@ function App() {
           label: def.label,
           included: row.included,
           price: basePrice,
+          priceOverridden: row.priceOverridden,
           total: computeCtlTotal(basePrice),
           note,
           days: row.days,
@@ -533,7 +549,7 @@ function App() {
               def.key,
               {
                 included: Boolean(item?.included),
-                price: Number(item?.price ?? 0),
+                ...restoreCtlPriceState(item),
                 note: item?.note || '',
                 days: Math.max(0, Number(item?.days ?? 1)),
                 technicians: Math.max(0, Number(item?.technicians ?? 1)),
@@ -554,6 +570,7 @@ function App() {
           })
         ) as Record<CtlItemKey, CtlRowState>
 
+        setCtlPriceDrafts({})
         setCtlState(loadedCtlState)
       } catch (error) {
         console.error('Failed to load quotation for edit:', error)
@@ -998,10 +1015,8 @@ function App() {
           : row.price
         return [key,
           {
-            ...row,
+            ...saveCtlPriceState(row, basePrice, computeCtlTotal(basePrice)),
             cost,
-            price: basePrice,
-            total: computeCtlTotal(basePrice),
             days: row.days,
             technicians: row.technicians,
             workingHoursPerDay: row.workingHoursPerDay,
@@ -1932,6 +1947,7 @@ function App() {
                       ratePerDay: selected?.fuelPrice ?? 0,
                     });
                     updateCtlRow("traveling", { note: selectedLocation });
+                    invalidateCalculatedCtlPrices(['traveling', 'gasoline']);
                   }}
                 >
                   <option value="">Select location</option>
@@ -1971,12 +1987,15 @@ function App() {
                   step="1"
                   value={ctlState.labour.workingHoursPerDay}
                   onChange={(e) =>
-                    updateCtlRow("labour", {
-                      workingHoursPerDay: Math.max(
-                        0,
-                        Number(e.target.value) || 0
-                      ),
-                    })
+                    {
+                      updateCtlRow("labour", {
+                        workingHoursPerDay: Math.max(
+                          0,
+                          Number(e.target.value) || 0
+                        ),
+                      })
+                      invalidateCalculatedCtlPrices(['labour'])
+                    }
                   }
                 />
               </div>
@@ -1991,9 +2010,12 @@ function App() {
                   step="1"
                   value={ctlState.gasoline.ratePerDay}
                   onChange={(e) =>
-                    updateCtlRow("gasoline", {
-                      ratePerDay: Math.max(0, Number(e.target.value) || 0),
-                    })
+                    {
+                      updateCtlRow("gasoline", {
+                        ratePerDay: Math.max(0, Number(e.target.value) || 0),
+                      })
+                      invalidateCalculatedCtlPrices(['gasoline'])
+                    }
                   }
                 />
               </div>
@@ -2014,7 +2036,7 @@ function App() {
                       min="0"
                       step="1"
                       value={labourStaff[item.key]}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setLabourStaff((current) => ({
                           ...current,
                           [item.key]: Math.max(
@@ -2022,7 +2044,8 @@ function App() {
                             Math.floor(Number(e.target.value) || 0)
                           ),
                         }))
-                      }
+                        invalidateCalculatedCtlPrices(['consumable', 'traveling', 'labour'])
+                      }}
                     />
                   </div>
                 ))}
@@ -2122,7 +2145,48 @@ function App() {
                         </td>
 
                         <td className="number">
-                          {row.included ? `฿ ${formatPrice(basePrice)}` : '-'}
+                          {row.included ? (
+                            <div className="ctl-price-editor">
+                              <input
+                                className="ctl-price-input"
+                                type="number"
+                                min="0"
+                                step="any"
+                                inputMode="decimal"
+                                aria-label={`Price before VAT for ${def.label}`}
+                                value={ctlPriceDrafts[def.key] ?? String(basePrice)}
+                                onChange={(e) => {
+                                  const value = e.target.value
+                                  setCtlPriceDrafts((current) => ({ ...current, [def.key]: value }))
+                                  const price = parseManualCtlPrice(value)
+                                  if (price !== null) {
+                                    updateCtlRow(def.key, { price, priceOverridden: true })
+                                  }
+                                }}
+                                onBlur={() => setCtlPriceDrafts((current) => {
+                                  const next = { ...current }
+                                  delete next[def.key]
+                                  return next
+                                })}
+                              />
+                              {row.priceOverridden === true && (
+                                <button
+                                  className="ctl-price-reset"
+                                  type="button"
+                                  onClick={() => {
+                                    updateCtlRow(def.key, { priceOverridden: false })
+                                    setCtlPriceDrafts((current) => {
+                                      const next = { ...current }
+                                      delete next[def.key]
+                                      return next
+                                    })
+                                  }}
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          ) : '-'}
                         </td>
                         <td className="number">
                           {row.included ? `฿ ${formatPrice(vatAmount)}` : '-'}

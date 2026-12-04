@@ -148,6 +148,24 @@ export const CTL_ITEM_DEFS: {
     },
   ]
 
-export const computeCtlTotal = (price: number) =>
-  Math.ceil(price * (1 + CTL_MARKUP) * 100) / 100
+export const computeCtlTotal = (price: number) => {
+  if (!Number.isFinite(price)) return Math.ceil(price * (1 + CTL_MARKUP) * 100) / 100
+
+  const [mantissa, exponentText] = price.toString().toLowerCase().split('e')
+  const exponent = Number(exponentText ?? 0)
+  const [whole, fraction = ''] = mantissa.split('.')
+  // In satang, price * 1.07 * 100 is exactly price * 107. Parse the
+  // number's decimal spelling as an integer ratio so binary float noise
+  // cannot push an exact-satang result up by one.
+  const coefficient = BigInt(`${whole}${fraction}`) * 107n
+  const decimalPlaces = fraction.length - exponent
+  const denominator = decimalPlaces > 0 ? 10n ** BigInt(decimalPlaces) : 1n
+  const numerator = decimalPlaces < 0
+    ? coefficient * 10n ** BigInt(-decimalPlaces)
+    : coefficient
+  let cents = numerator / denominator
+  if (numerator > 0n && numerator % denominator !== 0n) cents += 1n
+
+  return Number(cents) / 100
+}
 
