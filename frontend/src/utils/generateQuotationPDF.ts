@@ -20,6 +20,7 @@ import {
 	computeCtlTotal,
 	type CtlItemKey,
 } from './quotationPdfConfig'
+import { getQuotationJobName } from './quotationJobName'
 
 // Re-export CTL stuff so existing imports still work
 export { CTL_MARKUP, CTL_ITEM_DEFS, computeCtlTotal }
@@ -45,11 +46,7 @@ export type QuotationData = {
 	quotationDate: string
 	clientId?: string
 	customerName: string
-	// claude_prompt.txt ("Link Quotations to Vessel + Project-of-that-Vessel"):
-	// renamed from projectName -- the header text, job-description fallback
-	// and exported filename below all showed the project name; they now
-	// show the vessel name instead. `projectId` (never actually read in
-	// this file -- grepped, only declared) is left exactly as it was.
+	projectName?: string | null
 	vesselName: string
 	projectId?: string
 	jobDescription: string
@@ -121,6 +118,7 @@ const loadImageAsDataUrl = (url: string): Promise<string> =>
 // ============================================================
 
 export const generateQuotationPDF = async (data: QuotationData) => {
+	const jobName = getQuotationJobName(data)
 	const pdf = new jsPDF('p', 'mm', 'a4')
 
 	const pageWidth = pdf.internal.pageSize.getWidth()
@@ -283,7 +281,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		setFont(20)
 
-		pdf.text(`${data.vesselName || '-'} / Quotation`, margin + 1, y + 23)
+		pdf.text(`${jobName || '-'} / Quotation`, margin + 1, y + 23)
 
 		const barY = y + 25
 		const barHeight = PDF_LAYOUT.header.jobBarHeight
@@ -309,7 +307,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		setFont(11, true)
 
-		const jobText = data.jobDescription || data.vesselName || '-'
+		const jobText = data.jobDescription || jobName || '-'
 
 		drawCenteredText(
 			jobText,
@@ -1313,6 +1311,6 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	}
 
 	pdf.save(
-		`${data.vesselName} - ${data.jobDescription || 'draft'}.pdf`
+		`${jobName} - ${data.jobDescription || 'draft'}.pdf`
 	)
 }
