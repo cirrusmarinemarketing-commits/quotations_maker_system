@@ -107,6 +107,31 @@ function stockLineTotal(item: { qty: number; unitPrice: number }) {
   return Math.round(item.qty * item.unitPrice * 100) / 100
 }
 
+// claude_prompt.txt ("Quotation Frontend -- Implement Three Audited
+// Fixes"), Scope 1: factored out of the ctlState useState initializer
+// below so resetQuotationForm() can reuse the exact same default values
+// instead of duplicating this literal -- "reuse the existing initial/
+// default values, do not invent new business defaults."
+function createDefaultCtlState(): Record<CtlItemKey, CtlRowState> {
+  return Object.fromEntries(
+    CTL_ITEM_DEFS.map((def) => [
+      def.key,
+      {
+        included: false,
+        price: 0,
+        priceOverridden: false,
+        note: '',
+        days: 1,
+        technicians: 1,
+        dayDescriptions: [''],
+        location: '',
+        ratePerDay: def.key === 'labour' ? 600 : 0,
+        workingHoursPerDay: DEFAULT_WORKING_HOURS_PER_DAY,
+      },
+    ])
+  ) as Record<CtlItemKey, CtlRowState>
+}
+
 function App() {
   const [items, setItems] = useState<StockQuoteItem[]>([])
   const [externalGroups, setExternalGroups] = useState<ExternalGroup[]>([])
@@ -268,25 +293,7 @@ function App() {
       .catch((error) => console.error('Failed to load companies:', error))
   }, [loggedIn])
 
-  const [ctlState, setCtlState] = useState<Record<CtlItemKey, CtlRowState>>(() =>
-    Object.fromEntries(
-      CTL_ITEM_DEFS.map((def) => [
-        def.key,
-        {
-          included: false,
-          price: 0,
-          priceOverridden: false,
-          note: '',
-          days: 1,
-          technicians: 1,
-          dayDescriptions: [''],
-          location: '',
-          ratePerDay: def.key === 'labour' ? 600 : 0,
-          workingHoursPerDay: DEFAULT_WORKING_HOURS_PER_DAY,
-        },
-      ])
-    ) as Record<CtlItemKey, CtlRowState>
-  )
+  const [ctlState, setCtlState] = useState<Record<CtlItemKey, CtlRowState>>(createDefaultCtlState)
   const [ctlPriceDrafts, setCtlPriceDrafts] = useState<Partial<Record<CtlItemKey, string>>>({})
 
   const updateCtlRow = useCallback(
@@ -1266,6 +1273,50 @@ function App() {
     setCurrentPage('create')
   }, [])
 
+  // claude_prompt.txt ("Quotation Frontend -- Implement Three Audited
+  // Fixes"), Scope 1: the one and only entry point for "start a
+  // genuinely new quotation" -- called exclusively from the New
+  // Quotation action below (onCreate), never from openQuotationEdit
+  // above, which must keep loading the target quotation's own saved
+  // data unchanged. Resets quotationId to null (so saveQuotation()'s own
+  // `quotationId ? updateQuotation(...) : createQuotation(...)` branch,
+  // itself unchanged by this fix, correctly takes the create path) and
+  // every other piece of quotation-specific form state back to the
+  // exact same default value its own useState initializer above already
+  // uses -- no new business default is introduced here. Also closes any
+  // picker/dialog left open from a prior session and clears any
+  // leftover action message, so "New Quotation" always starts from a
+  // clean slate.
+  const resetQuotationForm = useCallback(() => {
+    setQuotationId(null)
+    setQuotationNo('')
+    setQuotationDate(bangkokToday())
+    setCompanyId('')
+    setCustomerName('')
+    setClientId(null)
+    setProjectName('')
+    setSelectedProjectId('')
+    setVesselName('')
+    setSelectedVesselId('')
+    setJobDescription('')
+    setLocation('')
+    setDiscountPercent(0)
+    setNoteText('')
+    setNoteDirty(false)
+    setItems([])
+    setExternalGroups([])
+    setShippingRule('A')
+    setLabourStaff({ ...DEFAULT_LABOUR_STAFF })
+    setCtlState(createDefaultCtlState())
+    setCtlPriceDrafts({})
+    setStockPickerOpen(false)
+    setExternalFormOpen(false)
+    setEditingGroupId(null)
+    setFocusPartId(null)
+    setActionError('')
+    setActionSuccess('')
+  }, [])
+
   // claude_prompt.txt ("v189"): checked BEFORE `!loggedIn` now, not nested
   // inside it -- `loggedIn` initializes `false` for every ems-mode startup
   // case (including an existing stored token, this round), so gating only
@@ -1285,7 +1336,10 @@ function App() {
       <QuotationList
         onView={openQuotationView}
         onEdit={openQuotationEdit}
-        onCreate={() => setCurrentPage('create')}
+        onCreate={() => {
+          resetQuotationForm()
+          setCurrentPage('create')
+        }}
         backToCirrusUrl={EMS_FRONTEND_URL}
         onLogout={handleLogout}
       />

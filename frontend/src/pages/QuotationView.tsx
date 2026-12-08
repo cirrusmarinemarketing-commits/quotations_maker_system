@@ -119,6 +119,13 @@ type CtlItem = {
   included: boolean
   technicians: number
   dayDescriptions: string[]
+  // claude_prompt.txt ("Quotation Frontend -- Implement Three Audited
+  // Fixes"), Scope 3: the real, per-rate technician counts for the
+  // Labour row (App.tsx's own `labourStaff` state, saved verbatim under
+  // this key -- see create-flow's ctl_items payload). Optional because
+  // legacy quotations saved before this field existed have none; those
+  // fall back to the existing `technicians` scalar below.
+  staffCounts?: Record<string, number>
 }
 
 type QuotationResponse = {
@@ -163,6 +170,21 @@ function money(value: string | number | null | undefined) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`
+}
+
+// claude_prompt.txt ("Quotation Frontend -- Implement Three Audited
+// Fixes"), Scope 3: matches App.tsx's own
+// `Object.values(labourStaff).reduce((sum, count) => sum + count, 0)`
+// calculation exactly -- the real technician headcount is the sum of
+// every per-rate count in staffCounts, not the separate `technicians`
+// scalar (which the create/edit screen never keeps in sync). Falls back
+// to `item.technicians` only when staffCounts is absent entirely (a
+// legacy quotation saved before this field existed).
+function labourTechnicianCount(item: CtlItem): number {
+  if (item.staffCounts) {
+    return Object.values(item.staffCounts).reduce((sum, count) => sum + Number(count || 0), 0)
+  }
+  return item.technicians
 }
 
 function groupCustomerShipping(group: ExternalGroup): number {
@@ -357,9 +379,12 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
   // Implement -- Quotation Permissions & Accepted Immutability, §7: UX-only
   // gating -- the backend enforces the actual rule (sales.approve required
   // to reach 'accepted', sales.update for every other transition, nothing
-  // reopens 'accepted'); this just avoids presenting a control that a
-  // confirmed-by-the-backend rule would reject anyway.
-  const isAccepted = normalizedStatus === 'accepted'
+  // reopens accepted/rejected/expired); this just avoids presenting a
+  // control that a confirmed-by-the-backend rule would reject anyway.
+  // claude_prompt.txt ("Implement Quotation Status Immutability Fix"):
+  // widened from accepted-only to also cover rejected/expired, matching
+  // the backend's own updateStatus() guard.
+  const isStatusImmutable = normalizedStatus === 'accepted' || normalizedStatus === 'rejected' || normalizedStatus === 'expired'
   const canApprove = hasPermission('sales.approve')
   // Still gates the status-change dropdown below (unchanged by v186 --
   // sales.update continues to control status transitions, just no longer
@@ -419,8 +444,8 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
             <select
               id="qv-status"
               value={normalizedStatus}
-              disabled={updatingStatus || isAccepted}
-              title={isAccepted ? 'Accepted quotations are final and cannot change status' : undefined}
+              disabled={updatingStatus || isStatusImmutable}
+              title={isStatusImmutable ? 'This quotation is final and cannot change status' : undefined}
               onChange={(e) => void updateStatus(e.target.value)}
             >
               {visibleStatusOptions.map((option) => (
@@ -710,13 +735,16 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
                         <div className="qv-item">
                           <strong>{item.label}</strong>
                           {item.note && <span>{item.note}</span>}
-                          {item.key === 'labour' && (
-                            <span>
-                              {item.days} day{item.days > 1 ? 's' : ''},{' '}
-                              {item.technicians} technician
-                              {item.technicians > 1 ? 's' : ''}
-                            </span>
-                          )}
+                          {item.key === 'labour' && (() => {
+                            const technicianCount = labourTechnicianCount(item)
+                            return (
+                              <span>
+                                {item.days} day{item.days > 1 ? 's' : ''},{' '}
+                                {technicianCount} technician
+                                {technicianCount > 1 ? 's' : ''}
+                              </span>
+                            )
+                          })()}
                         </div>
                       </td>
                       <td className="num">{money(item.price)}</td>

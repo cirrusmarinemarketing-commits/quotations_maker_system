@@ -560,7 +560,11 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                   // Immutability, §7: same UX-only gating as
                   // QuotationView's status control -- the backend is what
                   // actually enforces this.
-                  const isAccepted = status === 'accepted'
+                  // claude_prompt.txt ("Implement Quotation Status
+                  // Immutability Fix"): widened from accepted-only to also
+                  // cover rejected/expired, matching the backend's own
+                  // updateStatus() guard.
+                  const isStatusImmutable = status === 'accepted' || status === 'rejected' || status === 'expired'
                   const canApprove = hasPermission('sales.approve')
                   const canUpdateStatus = hasPermission('sales.update')
                   const visibleStatusOptions = STATUS_OPTIONS.filter((option) => {
@@ -651,8 +655,8 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
 
                           <select
                             value={status}
-                            disabled={isUpdating || isAccepted}
-                            title={isAccepted ? 'Accepted quotations are final and cannot change status' : undefined}
+                            disabled={isUpdating || isStatusImmutable}
+                            title={isStatusImmutable ? 'This quotation is final and cannot change status' : undefined}
                             onChange={(event) =>
                               void updateStatus(quotation.id, event.target.value)
                             }

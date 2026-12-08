@@ -1139,7 +1139,14 @@ export default function ExternalPartForm({
     color: '#475569',
   }
   return (
-    <div style={overlayStyle} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    // claude_prompt.txt ("Quotation Frontend -- Implement Three Audited
+    // Fixes"), Scope 2: the backdrop no longer closes this dialog on
+    // click -- it must stay open until the user explicitly closes it via
+    // the close button or Cancel (both still call onClose directly,
+    // unchanged below). The nested markup-preset dropdown's own,
+    // separate outside-click effect (its own useEffect, elsewhere in
+    // this file) is untouched by this.
+    <div style={overlayStyle}>
       <div className="epf-dialog" style={modalStyle} role="dialog" aria-modal="true">
         {/* Inline styles can't target ::placeholder; this scoped rule
             (ancestor-classed to this dialog only) is the one exception. */}
