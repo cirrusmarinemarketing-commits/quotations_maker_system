@@ -14,6 +14,14 @@ import ExternalPartForm, {
 import { buildQuotationRows, computeQuotationTotals } from './utils/quotationRows'
 import { generateQuotationNote } from './utils/quotationNoteTemplate'
 import { hasPartOrLabour } from './quotationSaveValidation'
+import {
+  addLabourDescription,
+  changeLabourDays,
+  formatLabourNote,
+  removeLabourDescription,
+  restoreLabourDescriptions,
+  setLabourDescription,
+} from './utils/labourDescriptions'
 import type { Project, Vessel } from './types/QuoteItem'
 import ComboInput from './components/ComboInput'
 import {
@@ -321,25 +329,22 @@ function App() {
   const setLabourDays = useCallback((days: number) => {
     setCtlState((current) => {
       const labour = current.labour
-      const clampedDays = Math.max(0, Math.floor(Number(days) || 0))
-      const dayDescriptions = Array.from(
-        { length: clampedDays },
-        (_, index) => labour.dayDescriptions[index] ?? ''
-      )
-
       return {
         ...current,
-        labour: { ...labour, days: clampedDays, dayDescriptions },
+        labour: changeLabourDays(labour, days),
       }
     })
     invalidateCalculatedCtlPrices(['consumable', 'traveling', 'gasoline', 'labour'])
   }, [invalidateCalculatedCtlPrices])
 
   const setLabourDayDescription = useCallback(
-    (dayIndex: number, description: string) => {
+    (lineIndex: number, description: string) => {
       setCtlState((current) => {
-        const dayDescriptions = [...current.labour.dayDescriptions]
-        dayDescriptions[dayIndex] = description
+        const dayDescriptions = setLabourDescription(
+          current.labour.dayDescriptions,
+          lineIndex,
+          description
+        )
 
         return {
           ...current,
@@ -376,15 +381,7 @@ function App() {
           note = ''
         } else if (def.key === 'labour') {
           const technicianCount = Object.values(labourStaff).reduce((sum, count) => sum + count, 0)
-          const dailyDescriptions = row.dayDescriptions
-            .map((description, index) => description.trim() ? `Day ${index + 1}: ${description.trim()}` : '')
-            .filter(Boolean)
-            .join('\n')
-
-          note = [
-            `${row.days} Day(s) / ${technicianCount} Technician(s)`,
-            dailyDescriptions,
-          ].filter(Boolean).join('\n')
+          note = formatLabourNote(row.days, technicianCount, row.dayDescriptions)
         } else if (def.hasNote) {
           note = row.note || undefined
         }
@@ -560,9 +557,7 @@ function App() {
                 note: item?.note || '',
                 days: Math.max(0, Number(item?.days ?? 1)),
                 technicians: Math.max(0, Number(item?.technicians ?? 1)),
-                dayDescriptions: Array.isArray(item?.dayDescriptions) && item.dayDescriptions.length
-                  ? item.dayDescriptions
-                  : [''],
+                dayDescriptions: restoreLabourDescriptions(item?.dayDescriptions),
                 location: loadedLocation,
                 ratePerDay: Number(
                   item?.ratePerDay ?? item?.cost ??
@@ -2250,25 +2245,53 @@ function App() {
                         </td>
                       </tr>
 
-                      {isLabour && row.included && row.days > 0 && (
+                      {isLabour && row.included && (
                         <tr>
                           <td></td>
                           <td colSpan={5} style={{ padding: 0 }}>
                             <div className="labour-panel">
                               <div className="labour-days">
-                                {row.dayDescriptions.map((description, dayIndex) => (
-                                  <div className="day-row" key={dayIndex}>
-                                    <span className="day-badge">{dayIndex + 1}</span>
+                                {row.dayDescriptions.map((description, lineIndex) => (
+                                  <div className="labour-line" key={lineIndex}>
                                     <input
-                                      className="table-input"
+                                      className="labour-line-input"
                                       type="text"
-                                      placeholder={`Day ${dayIndex + 1}: work description`}
                                       value={description}
-                                      onChange={(e) => setLabourDayDescription(dayIndex, e.target.value)}
+                                      onChange={(e) => setLabourDayDescription(lineIndex, e.target.value)}
                                     />
+                                    <button
+                                      className="remove-btn labour-remove-btn"
+                                      type="button"
+                                      aria-label="Remove line"
+                                      onClick={() => setCtlState((current) => ({
+                                        ...current,
+                                        labour: {
+                                          ...current.labour,
+                                          dayDescriptions: removeLabourDescription(
+                                            current.labour.dayDescriptions,
+                                            lineIndex
+                                          ),
+                                        },
+                                      }))}
+                                    >
+                                      ×
+                                    </button>
                                   </div>
                                 ))}
                               </div>
+                              <button
+                                className="labour-add-btn"
+                                type="button"
+                                onClick={() => setCtlState((current) => ({
+                                  ...current,
+                                  labour: {
+                                    ...current.labour,
+                                    dayDescriptions: addLabourDescription(current.labour.dayDescriptions),
+                                  },
+                                }))}
+                              >
+                                Add
+                              </button>
                             </div>
                           </td>
                         </tr>

@@ -1018,6 +1018,61 @@ tbody tr:hover td {
   gap: 10px;
 }
 
+.qt-create .labour-days {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qt-create .labour-line {
+  display: flex;
+  gap: 8px;
+}
+
+.qt-create .labour-line-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  padding: 0 12px;
+  color: #0F172A;
+  font-family: var(--font-ui);
+  background: #FFFFFF;
+}
+
+.qt-create .labour-line-input:focus {
+  border-color: #0284C7;
+  outline: 2px solid #0284C7;
+  outline-offset: 1px;
+}
+
+.qt-create .labour-add-btn,
+.qt-create .labour-panel .labour-remove-btn {
+  height: 44px;
+  border: 1px solid #BAE6FD;
+  border-radius: 8px;
+  padding: 0 14px;
+  color: #0369A1;
+  background: #FFFFFF;
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+
+.qt-create .labour-panel .labour-remove-btn {
+  flex: 0 0 44px;
+  border-color: transparent;
+  padding: 4px 8px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.qt-create .labour-add-btn:hover,
+.qt-create .labour-panel .labour-remove-btn:hover {
+  background: #F0F9FF;
+  color: #0369A1;
+}
+
 .labour-fields {
   display: flex;
   align-items: flex-end;
