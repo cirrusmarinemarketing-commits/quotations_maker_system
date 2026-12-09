@@ -64,7 +64,11 @@ function addPartToMap(
 	partMap: Map<string, QuotationPart>,
 	part: QuotationPart
 ): void {
-	const key = normalizeKey(part.partName)
+	const key = JSON.stringify([
+		normalizeKey(part.partName),
+		part.unit,
+		Math.round(part.unitPrice * 100),
+	])
 	const existing = partMap.get(key)
 
 	if (!existing) {

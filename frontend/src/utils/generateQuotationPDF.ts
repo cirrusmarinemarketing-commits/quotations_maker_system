@@ -146,9 +146,11 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 	const FOOTER_HEIGHT = PDF_LAYOUT.footer.height
 	const FOOTER_BOTTOM = PDF_LAYOUT.footer.bottomMargin
+	const FOOTER_TOP = pageHeight - FOOTER_BOTTOM - FOOTER_HEIGHT
+	const CONTENT_BOTTOM_MARGIN = PDF_LAYOUT.page.margin
 
 	const contentLimit = () =>
-		pageHeight - FOOTER_BOTTOM - FOOTER_HEIGHT - 4
+		pageHeight - CONTENT_BOTTOM_MARGIN
 
 	const OUTER_LINE = 0.1
 	const INNER_LINE = 0.1
@@ -240,7 +242,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	}
 
 	const drawPageHeader = () => {
-		y = PDF_LAYOUT.header.top
+		y = PDF_LAYOUT.header.top - 8
 
 		const logoX = margin
 		const logoY = y
@@ -422,6 +424,9 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 	const drawCostTable = () => {
 		drawTableHeaderRow()
+		const hasItemRows = rows.pdfRows.some(
+			(row) => row.kind === 'stock' || row.kind === 'external-part'
+		)
 
 		const stockRows = rows.pdfRows.filter((row) => row.kind === 'stock')
 
@@ -690,6 +695,39 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			drawImportTaxRow(row.amount)
 		})
 
+		if (hasItemRows) {
+			const rowHeight = PDF_LAYOUT.ctl.totalHeight
+			const discountHeight = (data.discountPercent || 0) > 0
+				? PDF_LAYOUT.table.discountHeight
+				: 0
+
+			ensureSpace(rowHeight + discountHeight)
+
+			const rowY = y
+
+			pdf.setDrawColor(...BORDER)
+			pdf.setLineWidth(INNER_LINE)
+			pdf.rect(margin, rowY, contentWidth, rowHeight)
+			pdf.line(xPrice, rowY, xPrice, rowY + rowHeight)
+			pdf.line(xTotal, rowY, xTotal, rowY + rowHeight)
+
+			setFont(6.8)
+			drawCenteredText('Parts Total:', xPrice - 2, rowY, rowHeight, {
+				align: 'right',
+			})
+
+			setFont(6.8, true)
+			drawCenteredText(
+				formatMoney(subtotal + shippingTotal + importTaxTotal),
+				xTotal + totalWidth - 2,
+				rowY,
+				rowHeight,
+				{ align: 'right' }
+			)
+
+			y += rowHeight
+		}
+
 		if ((data.discountPercent || 0) > 0) {
 			const rowHeight = PDF_LAYOUT.table.discountHeight
 
@@ -869,8 +907,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		let estimated =
 			PDF_LAYOUT.ctl.headerHeight +
-			PDF_LAYOUT.ctl.totalHeight +
-			PDF_LAYOUT.ctl.highlightHeight
+			PDF_LAYOUT.ctl.totalHeight
 
 		ctlItems.forEach((item) => {
 			estimated += PDF_LAYOUT.ctl.itemHeight
@@ -1009,7 +1046,12 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 						xCtlDesc + 2,
 						rowY,
 						noteRowHeight,
-						PDF_LAYOUT.ctl.noteLineHeight
+						PDF_LAYOUT.ctl.noteLineHeight,
+						{
+							lineHeightFactor:
+								(PDF_LAYOUT.ctl.noteLineHeight * pdf.internal.scaleFactor) /
+								pdf.getFontSize(),
+						}
 					)
 				})
 			}
@@ -1033,16 +1075,6 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			)
 		})
 
-		pdf.setFillColor(...LIGHT_BLUE_FILL)
-		pdf.rect(
-			margin,
-			y,
-			contentWidth,
-			PDF_LAYOUT.ctl.highlightHeight,
-			'F'
-		)
-
-		y += PDF_LAYOUT.ctl.highlightHeight
 	}
 
 	// ========================================================
@@ -1056,6 +1088,9 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		const summaryRows: [string, string, boolean][] = [
 			['Total', formatMoney(subtotal + shippingTotal + importTaxTotal), false],
+			...(ctlItems.length > 0
+				? [['Total CTL', formatMoney(ctlTotal), false] as [string, string, boolean]]
+				: []),
 			[
 				'Total Discount',
 				discountAmount === 0 ? '-' : `- ${formatMoney(discountAmount)}`,
@@ -1171,8 +1206,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	}
 
 	const drawPageFooter = () => {
-		const footerTop =
-			pageHeight - FOOTER_BOTTOM - FOOTER_HEIGHT
+		const footerTop = FOOTER_TOP + 2
 
 		let fy = footerTop
 
@@ -1292,11 +1326,19 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	drawCtlTable()
 	drawSummary()
 
+	if (y > FOOTER_TOP) {
+		pdf.addPage()
+		drawPageHeader()
+	}
+
 	const pageCount = pdf.getNumberOfPages()
+	const lastPage = pageCount
+
+	pdf.setPage(lastPage)
+	drawPageFooter()
 
 	for (let page = 1; page <= pageCount; page++) {
 		pdf.setPage(page)
-		drawPageFooter()
 
 		pdf.setTextColor(130, 130, 130)
 		pdf.setFont('helvetica', 'normal')

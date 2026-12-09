@@ -105,7 +105,7 @@ export const PDF_LAYOUT = {
   },
 
   footer: {
-    height: 90,
+    height: 85,
     bottomMargin: 8,
   },
 }
