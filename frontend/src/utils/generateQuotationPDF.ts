@@ -1067,7 +1067,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 		pdf.setFontSize(7)
 
 		drawCenteredText(
-			'Consumables / Transportation / Labor Cost (CTL Cost)',
+			'Consumables / Transportation / Labour Cost (CTL Cost)',
 			xCtlDesc + 2,
 			barY,
 			barHeight
@@ -1370,7 +1370,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			'  (a) unforeseeable problems are found during the work progress',
 			'  (b) there is work beyond the scope as mentioned in this quotation',
 			'  (c) there are conditions at the job site which slow down or stop the work progress',
-			'Labor cost is not included. Shipping cost is not all included. Please refer to each item.',
+			'Labour cost is not included. Shipping cost is not all included. Please refer to each item.',
 			'Delivery time is to be confirmed at the time of order, depending on product availability.',
 			'Project start date can be confirmed after deposit or full payment is made.',
 		]
