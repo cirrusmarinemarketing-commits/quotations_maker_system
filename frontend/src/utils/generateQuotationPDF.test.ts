@@ -704,7 +704,7 @@ describe('generateQuotationPDF Cost Items table spacer rows', () => {
     // Nothing between Items Total and the CTL table / Summary depends on the Cost
     // Items table's own section/spacer count, so these gaps are fixed constants --
     // asserting them here confirms the shift propagates downstream undistorted.
-    const ctlBar = pdf.calls.find((call) => call.text === 'Consumables / Transportation / Labor Cost (CTL Cost)')!
+    const ctlBar = pdf.calls.find((call) => call.text === 'Consumables / Transportation / Labour Cost (CTL Cost)')!
     expect(ctlBar.y! - itemsTotal.y!).toBeCloseTo(5.5)
 
     const totalDue = pdf.calls.find((call) => call.text === 'Total Due')!

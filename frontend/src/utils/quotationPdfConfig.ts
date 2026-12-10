@@ -146,7 +146,7 @@ export const CTL_ITEM_DEFS: {
     },
     {
       key: 'labour',
-      label: 'Labor Cost Estimation',
+      label: 'Labour Cost Estimation',
       hasNote: true,
       notePlaceholder:
         'e.g. 1 Day / 1 Technicians: Delay Timer Repair, Replacement of Components & Reinstallation',

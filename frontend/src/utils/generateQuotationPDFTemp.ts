@@ -402,7 +402,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
             if (excluded.length > 0) note += ` It excludes ${excluded.join(', ')}.`
             if (item.estimatedDelivery) note += ` Estimated delivery time is ${item.estimatedDelivery}.`
             if (item.warranty) note += ` Warranty is subject to ${item.warranty}.`
-            note += ' Any extra costs, labor, or spare parts beyond this quotation will be charged separately.'
+            note += ' Any extra costs, labour, or spare parts beyond this quotation will be charged separately.'
 
             noteTexts.push(note)
         })
@@ -452,7 +452,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
         pdf.setTextColor(255, 255, 255)
         pdf.setFont('helvetica', 'bold')
         pdf.setFontSize(7)
-        pdf.text('Consumables / Transportation / Labor Cost (CTL Cost)', xCtlDesc + 2, y + 4.0)
+        pdf.text('Consumables / Transportation / Labour Cost (CTL Cost)', xCtlDesc + 2, y + 4.0)
         pdf.text('Price THB/ unit', xCtlPrice + ctlPriceWidth / 2, y + 4.0, { align: 'center' })
         pdf.text('Total', xCtlTotal + ctlTotalWidth / 2, y + 4.0, { align: 'center' })
         y += barHeight
@@ -576,7 +576,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
             '  (a) unforeseeable problems are found during the work progress',
             '  (b) there is work beyond the scope as mentioned in this quotation',
             '  (c) there are conditions at the job site which slow down or stop the work progress',
-            'Labor cost is not included. Shipping cost is not all included. Please refer to each item.',
+            'Labour cost is not included. Shipping cost is not all included. Please refer to each item.',
             'Delivery time is to be confirmed at the time of order, depending on product availability.',
             'Project start date can be confirmed after deposit or full payment is made.',
         ]

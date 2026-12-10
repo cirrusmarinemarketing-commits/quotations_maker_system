@@ -417,75 +417,75 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
     <div className="app page-enter">
       <header className="qv-header">
         <div className="qv-header-inner">
-        <div className="qv-header-main">
-          <button type="button" className="qv-back" onClick={onBack}>
-            ← Quotations
-          </button>
+          <div className="qv-header-main">
+            <button type="button" className="qv-back" onClick={onBack}>
+              ← Quotations
+            </button>
 
-          <div className="qv-title-block">
-            <div className="qv-title-row">
-              <h1>{quotation.number}</h1>
-              <span className={`qv-badge status-${normalizedStatus}`}>
-                <span className="qv-badge-dot" />
-                {statusInfo.label}
-              </span>
+            <div className="qv-title-block">
+              <div className="qv-title-row">
+                <h1>{quotation.number}</h1>
+                <span className={`qv-badge status-${normalizedStatus}`}>
+                  <span className="qv-badge-dot" />
+                  {statusInfo.label}
+                </span>
+              </div>
+              <p className="qv-subtitle">
+                {[companyName, customer?.name || quotation.customer_name || quotation.customerName, vessel?.name]
+                  .filter(Boolean)
+                  .join(' · ') || 'No customer'}
+              </p>
             </div>
-            <p className="qv-subtitle">
-              {[companyName, customer?.name || quotation.customer_name || quotation.customerName, vessel?.name]
-                .filter(Boolean)
-                .join(' · ') || 'No customer'}
-            </p>
-          </div>
-        </div>
-
-        <div className="qv-header-actions">
-          <div className="qv-status-control">
-            <label htmlFor="qv-status">Status</label>
-            <select
-              id="qv-status"
-              value={normalizedStatus}
-              disabled={updatingStatus || isStatusImmutable}
-              title={isStatusImmutable ? 'This quotation is final and cannot change status' : undefined}
-              onChange={(e) => void updateStatus(e.target.value)}
-            >
-              {visibleStatusOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            {updatingStatus && <span className="qv-saving">Saving…</span>}
           </div>
 
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => void loadQuotation()}
-            disabled={loading || updatingStatus}
-          >
-            Refresh
-          </button>
-          {isDraft && (
+          <div className="qv-header-actions">
+            <div className="qv-status-control">
+              <label htmlFor="qv-status">Status</label>
+              <select
+                id="qv-status"
+                value={normalizedStatus}
+                disabled={updatingStatus || isStatusImmutable}
+                title={isStatusImmutable ? 'This quotation is final and cannot change status' : undefined}
+                onChange={(e) => void updateStatus(e.target.value)}
+              >
+                {visibleStatusOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              {updatingStatus && <span className="qv-saving">Saving…</span>}
+            </div>
+
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={() => onEdit(quotationId)}
+              className="btn btn-outline"
+              onClick={() => void loadQuotation()}
+              disabled={loading || updatingStatus}
             >
-              Edit
+              Refresh
             </button>
-          )}
-          {!isDraft && canRevise && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void handleRevise()}
-              disabled={revising}
-              title="Create an editable Draft copy of this quotation -- the original is never changed"
-            >
-              {revising ? 'Creating Revision…' : 'Revise'}
-            </button>
-          )}
-        </div>
+            {isDraft && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => onEdit(quotationId)}
+              >
+                Edit
+              </button>
+            )}
+            {!isDraft && canRevise && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleRevise()}
+                disabled={revising}
+                title="Create an editable Draft copy of this quotation -- the original is never changed"
+              >
+                {revising ? 'Creating Revision…' : 'Revise'}
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -713,7 +713,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
           <div className="qv-card-head">
             <div>
               <h2>CTL</h2>
-              <p>Consumables, transport, labor</p>
+              <p>Consumables, transport, labour</p>
             </div>
             <span className="qv-card-total">{money(quotation.ctl_total)}</span>
           </div>
@@ -770,60 +770,60 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
         </section>
 
         <div className="qv-bottom-grid">
-        {quotation.notes && (
-          <section className="qv-card qv-notes-card">
-            <div className="qv-card-head">
-              <h2>Notes</h2>
+          {quotation.notes && (
+            <section className="qv-card qv-notes-card">
+              <div className="qv-card-head">
+                <h2>Notes</h2>
+              </div>
+              <div className="qv-notes">{quotation.notes}</div>
+            </section>
+          )}
+
+          {/* Summary */}
+          <section className="qv-summary-wrap">
+            <div className="qv-summary">
+              <div className="qv-summary-head">Financial summary</div>
+
+              <div className="qv-summary-row">
+                <span>Parts subtotal</span>
+                <strong>{money(quotation.parts_subtotal)}</strong>
+              </div>
+              <div className="qv-summary-row">
+                <span>
+                  Discount
+                  {Number(quotation.discount_value) > 0 && (
+                    <small> ({Number(quotation.discount_value)}%)</small>
+                  )}
+                </span>
+                <strong>-{money(quotation.discount_amount)}</strong>
+              </div>
+              <div className="qv-summary-row">
+                <span>Shipping</span>
+                <strong>{money(quotation.shipping_total)}</strong>
+              </div>
+              <div className="qv-summary-row">
+                <span>Import tax</span>
+                <strong>{money(quotation.import_tax_total)}</strong>
+              </div>
+              <div className="qv-summary-row">
+                <span>CTL</span>
+                <strong>{money(quotation.ctl_total)}</strong>
+              </div>
+              <div className="qv-summary-row" data-testid="view-total-exc-vat">
+                <span>Total excl. VAT</span>
+                <strong>{money(totalExcVat)}</strong>
+              </div>
+              <div className="qv-summary-row" data-testid="view-vat-7">
+                <span>VAT 7%</span>
+                <strong>{money(vatAmount)}</strong>
+              </div>
+              <div className="qv-summary-divider" />
+              <div className="qv-summary-row qv-grand">
+                <span>Total due</span>
+                <strong>{money(quotation.total)}</strong>
+              </div>
             </div>
-            <div className="qv-notes">{quotation.notes}</div>
           </section>
-        )}
-
-        {/* Summary */}
-        <section className="qv-summary-wrap">
-          <div className="qv-summary">
-            <div className="qv-summary-head">Financial summary</div>
-
-            <div className="qv-summary-row">
-              <span>Parts subtotal</span>
-              <strong>{money(quotation.parts_subtotal)}</strong>
-            </div>
-            <div className="qv-summary-row">
-              <span>
-                Discount
-                {Number(quotation.discount_value) > 0 && (
-                  <small> ({Number(quotation.discount_value)}%)</small>
-                )}
-              </span>
-              <strong>-{money(quotation.discount_amount)}</strong>
-            </div>
-            <div className="qv-summary-row">
-              <span>Shipping</span>
-              <strong>{money(quotation.shipping_total)}</strong>
-            </div>
-            <div className="qv-summary-row">
-              <span>Import tax</span>
-              <strong>{money(quotation.import_tax_total)}</strong>
-            </div>
-            <div className="qv-summary-row">
-              <span>CTL</span>
-              <strong>{money(quotation.ctl_total)}</strong>
-            </div>
-            <div className="qv-summary-row" data-testid="view-total-exc-vat">
-              <span>Total excl. VAT</span>
-              <strong>{money(totalExcVat)}</strong>
-            </div>
-            <div className="qv-summary-row" data-testid="view-vat-7">
-              <span>VAT 7%</span>
-              <strong>{money(vatAmount)}</strong>
-            </div>
-            <div className="qv-summary-divider" />
-            <div className="qv-summary-row qv-grand">
-              <span>Total due</span>
-              <strong>{money(quotation.total)}</strong>
-            </div>
-          </div>
-        </section>
         </div>
       </main>
     </div>
