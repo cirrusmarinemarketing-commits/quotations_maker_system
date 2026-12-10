@@ -11,10 +11,12 @@ vi.mock('jspdf', () => {
     static instances = instances
     currentPage = 1
     pageCount = 1
-    calls: { page: number; text: string; y?: number; options?: Record<string, unknown> }[] = []
+    calls: { page: number; text: string; y?: number; options?: Record<string, unknown>; fontSize: number }[] = []
     rects: { page: number; x: number; y: number; width: number; height: number; style?: string; fillColor: number[] }[] = []
+    lines: { page: number; x1: number; y1: number; x2: number; y2: number }[] = []
     fillColor: number[] = []
     fontSize = 0
+    savedFilename = ''
     internal = {
       scaleFactor: 72 / 25.4,
       pageSize: {
@@ -42,7 +44,7 @@ vi.mock('jspdf', () => {
 
     text(value: string | string[], _x?: number, y?: number, options?: Record<string, unknown>) {
       const lines = Array.isArray(value) ? value : [value]
-      lines.forEach((text) => this.calls.push({ page: this.currentPage, text: String(text), y, options }))
+      lines.forEach((text) => this.calls.push({ page: this.currentPage, text: String(text), y, options, fontSize: this.fontSize }))
     }
 
     splitTextToSize(value: string, width: number) {
@@ -67,8 +69,10 @@ vi.mock('jspdf', () => {
     rect(x: number, y: number, width: number, height: number, style?: string) {
       this.rects.push({ page: this.currentPage, x, y, width, height, style, fillColor: this.fillColor })
     }
-    line() {}
-    save() {}
+    line(x1: number, y1: number, x2: number, y2: number) {
+      this.lines.push({ page: this.currentPage, x1, y1, x2, y2 })
+    }
+    save(filename: string) { this.savedFilename = filename }
   }
 
   return { default: JsPdfSpy }
@@ -79,8 +83,10 @@ import { generateQuotationPDF } from './generateQuotationPDF'
 type PdfSpy = {
   pageCount: number
   internal: { scaleFactor: number }
-  calls: { page: number; text: string; y?: number; options?: Record<string, unknown> }[]
+  calls: { page: number; text: string; y?: number; options?: Record<string, unknown>; fontSize: number }[]
   rects: { page: number; x: number; y: number; width: number; height: number; style?: string; fillColor: number[] }[]
+  lines: { page: number; x1: number; y1: number; x2: number; y2: number }[]
+  savedFilename: string
 }
 
 const footerStrings = ['Prepared by', 'Payment Terms:', 'Remarks:', 'Bank Information:']
@@ -394,3 +400,361 @@ describe('generateQuotationPDF footer pagination', () => {
   })
 })
 
+describe('generateQuotationPDF Job Description wrapping', () => {
+  // jobBoxY is always 46 (barY 39 = header.top(14) + 25, + jobBarHeight 7)
+  // regardless of the box's own height -- only the box's height grows.
+  const JOB_BOX_Y = 46
+  const JOB_DESC_LINE_HEIGHT = 11 * 0.4
+  const JOB_DESC_PADDING_H = 2
+  const MAX_WIDTH = 190 - JOB_DESC_PADDING_H * 2
+  // Mirrors the mock's own splitTextToSize chunking so expected line counts
+  // are derived, not guessed.
+  const MOCK_MAX_CHARS = Math.max(1, Math.floor(MAX_WIDTH / 2))
+
+  const findJobBoxRect = (pdf: PdfSpy) =>
+    pdf.rects.find((rect) => rect.x === 10 && rect.y === JOB_BOX_Y && rect.width === 190)
+
+  it('wraps a long Job Description onto multiple lines, each within the inner box width, and the box height follows the line count', async () => {
+    const longDescription = 'A'.repeat(200)
+    const data = makeData()
+    data.jobDescription = longDescription
+    await generateQuotationPDF(data)
+
+    const pdf = pdfSpy()
+    const expectedLineCount = Math.ceil(longDescription.length / MOCK_MAX_CHARS)
+    const jobLineCalls = pdf.calls.filter((call) => /^A+$/.test(call.text))
+
+    expect(expectedLineCount).toBeGreaterThan(1)
+    expect(jobLineCalls).toHaveLength(expectedLineCount)
+    for (const call of jobLineCalls) {
+      expect(call.text.length).toBeLessThanOrEqual(MOCK_MAX_CHARS)
+    }
+
+    const jobBoxRect = findJobBoxRect(pdf)
+    expect(jobBoxRect?.height).toBeCloseTo(
+      expectedLineCount * JOB_DESC_LINE_HEIGHT + (10 - JOB_DESC_LINE_HEIGHT)
+    )
+    expect(jobBoxRect!.height).toBeGreaterThanOrEqual(10)
+  })
+
+  it('a one-line Job Description produces the same box height and table-start y as before this change', async () => {
+    await generateQuotationPDF(makeData())
+
+    const pdf = pdfSpy()
+    const jobBoxRect = findJobBoxRect(pdf)
+    expect(jobBoxRect?.height).toBe(10)
+
+    const tableHeaderCall = pdf.calls.find((call) => call.text === 'Cost Items')
+    expect(tableHeaderCall?.y).toBe(58.5) // jobBoxY(46) + jobBoxHeight(10) = 56; + headerHeight(5)/2
+  })
+
+  it('a 2-line Job Description shifts the table start, Summary, and footer position by exactly the extra box height', async () => {
+    await generateQuotationPDF(makeData())
+    const pdfOne = pdfSpy()
+    const jobBoxOne = findJobBoxRect(pdfOne)!
+    const tableHeaderOne = pdfOne.calls.find((call) => call.text === 'Cost Items')!
+    const totalDueOne = pdfOne.calls.find((call) => call.text === 'Total Due')!
+
+    const twoLineData = makeData()
+    twoLineData.jobDescription = 'B'.repeat(100) // 100 / 93 chars-per-line -> exactly 2 mock-wrapped lines
+    await generateQuotationPDF(twoLineData)
+    const pdfTwo = pdfSpy()
+    const jobBoxTwo = findJobBoxRect(pdfTwo)!
+    const tableHeaderTwo = pdfTwo.calls.find((call) => call.text === 'Cost Items')!
+    const totalDueTwo = pdfTwo.calls.find((call) => call.text === 'Total Due')!
+
+    const extraHeight = jobBoxTwo.height - jobBoxOne.height
+
+    expect(extraHeight).toBeCloseTo(JOB_DESC_LINE_HEIGHT)
+    expect(tableHeaderTwo.y).toBeCloseTo(tableHeaderOne.y! + extraHeight)
+    expect(totalDueTwo.y).toBeCloseTo(totalDueOne.y! + extraHeight)
+
+    expect(pdfTwo.pageCount).toBe(1)
+    expectFooterOnlyOnLastPage(pdfTwo)
+  })
+
+  it('honors explicit line breaks: collapses repeated blank lines to one, and drops leading/trailing blank lines', async () => {
+    const data = makeData()
+    data.jobDescription = '\n\nFirst paragraph\n\n\nSecond paragraph\n\n'
+    await generateQuotationPDF(data)
+
+    const pdf = pdfSpy()
+    // Raw split by '\n' is 8 segments (2 leading blanks, 'First paragraph',
+    // 2 interior blanks, 'Second paragraph', 2 trailing blanks). Correct
+    // handling reduces this to exactly 3 lines: 'First paragraph', one
+    // blank, 'Second paragraph' -- a height of anything else (e.g. 5, if
+    // leading/trailing were only collapsed rather than dropped) would mean
+    // leading/trailing stripping did not happen.
+    const jobBoxRect = findJobBoxRect(pdf)
+    expect(jobBoxRect?.height).toBeCloseTo(3 * JOB_DESC_LINE_HEIGHT + (10 - JOB_DESC_LINE_HEIGHT))
+
+    const firstPara = pdf.calls.find((call) => call.text === 'First paragraph')
+    const secondPara = pdf.calls.find((call) => call.text === 'Second paragraph')
+    expect(firstPara).toBeDefined()
+    expect(secondPara).toBeDefined()
+    expect(secondPara!.y).toBe(firstPara!.y) // same drawn text block
+
+    const blankLinesAtThisY = pdf.calls.filter((call) => call.text === '' && call.y === firstPara!.y)
+    expect(blankLinesAtThisY).toHaveLength(1) // the one collapsed interior blank line
+  })
+
+  it('replaces newline characters in the saved file name with a single space, without changing the text drawn inside the PDF', async () => {
+    const data = makeData()
+    data.jobDescription = 'Line one\nLine two'
+    await generateQuotationPDF(data)
+
+    const pdf = pdfSpy()
+    expect(pdf.savedFilename).not.toMatch(/[\r\n]/)
+    expect(pdf.savedFilename).toContain('Line one Line two')
+
+    const firstLine = pdf.calls.find((call) => call.text === 'Line one')
+    const secondLine = pdf.calls.find((call) => call.text === 'Line two')
+    expect(firstLine).toBeDefined()
+    expect(secondLine).toBeDefined()
+    expect(secondLine!.y).toBe(firstLine!.y) // drawn as two separate lines of the same text block, not joined with a space
+  })
+})
+
+describe('generateQuotationPDF "Part needed - ..." section rows', () => {
+  it('draws section rows left-aligned at the item-name padding with a font 0.5 pt larger than item rows; other rows keep their previous alignment and font size', async () => {
+    const data = makeData(1)
+    data.externalGroups = [{ ...externalGroup(), brand: 'Fiberglass', parts: [externalPart({ partName: 'Resin Kit' })] }]
+    await generateQuotationPDF(data)
+
+    const pdf = pdfSpy()
+
+    const plainSection = pdf.calls.find((call) => call.text === 'Part needed')
+    const brandedSection = pdf.calls.find((call) => call.text === 'Part needed - Fiberglass')
+    const stockItemRow = pdf.calls.find((call) => call.text === 'Part 0')
+    const externalItemRow = pdf.calls.find((call) => call.text === 'Resin Kit')
+    const itemsTotalCall = pdf.calls.find((call) => call.text === 'Items Total:')
+
+    expect(plainSection).toBeDefined()
+    expect(brandedSection).toBeDefined()
+    expect(plainSection!.options?.align).toBe('left')
+    expect(brandedSection!.options?.align).toBe('left')
+
+    expect(plainSection!.fontSize).toBe(PDF_LAYOUT.typography.tableText + 0.5)
+    expect(brandedSection!.fontSize).toBe(PDF_LAYOUT.typography.tableText + 0.5)
+    expect(PDF_LAYOUT.typography.section).toBe(PDF_LAYOUT.typography.tableText + 0.5)
+
+    // Item rows: unchanged alignment/font size.
+    expect(stockItemRow!.fontSize).toBe(PDF_LAYOUT.typography.tableText)
+    expect(externalItemRow!.fontSize).toBe(PDF_LAYOUT.typography.tableText)
+
+    // Items Total row: unchanged alignment (still right-aligned).
+    expect(itemsTotalCall!.options?.align).toBe('right')
+  })
+
+  it('fits "Part needed - Fiberglass" (the longest section label in this file\'s own fixtures) on one line at the new font size', async () => {
+    // Real jsPDF (not the mock), measured directly: at 8pt bold (the new
+    // section font size), 'Part needed - Fiberglass' is ~32.6 mm wide --
+    // well inside the ~188 mm available (190 mm contentWidth minus the 2 mm
+    // left padding). This test pins that real measurement so a future
+    // change can't silently make it stop fitting without failing here.
+    const realJsPdf = await vi.importActual<typeof import('jspdf')>('jspdf')
+    const measurePdf = new realJsPdf.default({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+    measurePdf.setFont('helvetica', 'bold')
+    measurePdf.setFontSize(PDF_LAYOUT.typography.section)
+
+    const label = 'Part needed - Fiberglass'
+    const availableWidth = 190 - 2 // contentWidth - the one-sided left padding used for this row's own text start
+    const textWidth = measurePdf.getTextWidth(label)
+
+    expect(PDF_LAYOUT.typography.section).toBe(8)
+    expect(textWidth).toBeLessThan(availableWidth)
+    expect(measurePdf.splitTextToSize(label, availableWidth)).toHaveLength(1)
+  })
+})
+
+// claude_prompt.txt ("insert one blank spacer row before each new 'Part
+// needed - ...' section"): a spacer rect is a table-width, item-row-height
+// rect with neither inner column-divider lines nor any text inside its
+// bounds -- distinguishing it from an item row (which has both) and a
+// section-label row (which has text but no inner lines, same as a spacer).
+const isSpacerRect = (pdf: PdfSpy, rect: PdfSpy['rects'][number]): boolean => {
+  if (rect.x !== 10 || rect.width !== 190 || rect.height !== PDF_LAYOUT.table.itemMinHeight) return false
+
+  const hasInnerLine = pdf.lines.some(
+    (line) => line.page === rect.page && line.y1 === rect.y && line.y2 === rect.y + rect.height
+  )
+  if (hasInnerLine) return false
+
+  const hasText = pdf.calls.some(
+    (call) => call.page === rect.page && call.y !== undefined && call.y > rect.y && call.y < rect.y + rect.height
+  )
+  return !hasText
+}
+
+const findSpacerRects = (pdf: PdfSpy) => pdf.rects.filter((rect) => isSpacerRect(pdf, rect))
+
+describe('generateQuotationPDF Cost Items table spacer rows', () => {
+  it('draws exactly one spacer before each section after the first, in a three-section table', async () => {
+    const data = makeData(1)
+    data.externalGroups = [
+      { ...externalGroup(), id: 'group-a', brand: 'Alpha', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'part-a', partName: 'Alpha Part' })] },
+      { ...externalGroup(), id: 'group-b', brand: 'Beta', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'part-b', partName: 'Beta Part' })] },
+    ]
+    await generateQuotationPDF(data)
+
+    const pdf = pdfSpy()
+    const spacers = findSpacerRects(pdf)
+    expect(spacers).toHaveLength(2)
+
+    const sectionHeight = PDF_LAYOUT.table.sectionHeight
+    const plainSection = pdf.calls.find((call) => call.text === 'Part needed')!
+    const alphaSection = pdf.calls.find((call) => call.text === 'Part needed - Alpha')!
+    const betaSection = pdf.calls.find((call) => call.text === 'Part needed - Beta')!
+
+    const plainSectionRectY = plainSection.y! - sectionHeight / 2
+    const alphaSectionRectY = alphaSection.y! - sectionHeight / 2
+    const betaSectionRectY = betaSection.y! - sectionHeight / 2
+
+    // No spacer immediately precedes the first section.
+    expect(spacers.some((rect) => rect.y + rect.height === plainSectionRectY)).toBe(false)
+    // Exactly one spacer immediately precedes each of the other two.
+    expect(spacers.filter((rect) => rect.y + rect.height === alphaSectionRectY)).toHaveLength(1)
+    expect(spacers.filter((rect) => rect.y + rect.height === betaSectionRectY)).toHaveLength(1)
+  })
+
+  it('a spacer row draws no text, no inner vertical line, has the same height as an item row, and keeps the table\'s own outer edges', async () => {
+    const data = makeData(1)
+    data.externalGroups = [
+      { ...externalGroup(), id: 'group-a', brand: 'Alpha', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'part-a', partName: 'Alpha Part' })] },
+    ]
+    await generateQuotationPDF(data)
+
+    const pdf = pdfSpy()
+    const spacers = findSpacerRects(pdf)
+    expect(spacers).toHaveLength(1)
+
+    const spacer = spacers[0]
+    expect(spacer.height).toBe(PDF_LAYOUT.table.itemMinHeight) // same height as a one-line item row
+    expect(spacer.x).toBe(10) // left outer edge == margin, same as every other row's own rect
+    expect(spacer.x + spacer.width).toBe(200) // right outer edge == margin + contentWidth, same as every other row
+    expect(spacer.style).toBeUndefined() // outline only, no fill -- same as every unfilled table row
+
+    // No inner column-divider lines, and no text, inside the spacer's bounds (already required by isSpacerRect,
+    // re-asserted directly here for clarity about exactly what this test is proving).
+    expect(pdf.lines.some((line) => line.y1 === spacer.y && line.y2 === spacer.y + spacer.height)).toBe(false)
+    expect(pdf.calls.some((call) => call.y !== undefined && call.y > spacer.y && call.y < spacer.y + spacer.height)).toBe(false)
+  })
+
+  it('draws no spacer when the table has only one section', async () => {
+    await generateQuotationPDF(makeData(1))
+
+    const pdf = pdfSpy()
+    expect(findSpacerRects(pdf)).toHaveLength(0)
+  })
+
+  it('keeps the Items Total amount and every other drawn amount identical to a layout without spacers', async () => {
+    const data = makeData(1)
+    data.externalGroups = [
+      { ...externalGroup(), id: 'group-a', brand: 'Alpha', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'part-a', partName: 'Alpha Part' })] },
+      { ...externalGroup(), id: 'group-b', brand: 'Beta', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'part-b', partName: 'Beta Part' })] },
+    ]
+    await generateQuotationPDF(data)
+
+    const pdf = pdfSpy()
+    expect(findSpacerRects(pdf)).toHaveLength(2)
+
+    // 1 stock item (qty 1 x 100) + Alpha part (1 x 100) + Beta part (1 x 100) = 300.00,
+    // no shipping/import tax/discount in this fixture, so Items Total, the Summary's
+    // own 'Total' row, AND 'Total Due' (no CTL/shipping/discount to add) all show
+    // the same 300.00 figure -- confirmed via the amounts' own labels below rather
+    // than assuming a fixed count of the bare string.
+    expect(pdf.calls.filter((call) => call.text === '300.00')).toHaveLength(3)
+    const itemsTotal = pdf.calls.find((call) => call.text === 'Items Total:')!
+    // Not the first 'Total' call -- that one is the table header's own "Total"
+    // column heading, drawn long before the Summary block.
+    const summaryTotal = pdf.calls.filter((call) => call.text === 'Total').at(-1)!
+    const totalDue = pdf.calls.find((call) => call.text === 'Total Due')!
+    expect(pdf.calls.find((call) => call.page === itemsTotal.page && call.y === itemsTotal.y && call.text === '300.00')).toBeDefined()
+    expect(pdf.calls.find((call) => call.page === summaryTotal.page && call.y === summaryTotal.y && call.text === '300.00')).toBeDefined()
+    expect(pdf.calls.find((call) => call.page === totalDue.page && call.y === totalDue.y && call.text === '300.00')).toBeDefined()
+  })
+
+  it('adds exactly (spacer count x spacer height) on top of the table\'s own section/item rows, and the shift propagates unchanged through the CTL table and Summary to Total Due', async () => {
+    const ctlItems: QuotationData['ctlItems'] = [{ label: 'Material', price: 10, total: 10 }]
+
+    const data = makeData(1, ctlItems)
+    data.externalGroups = [
+      { ...externalGroup(), id: 'group-a', brand: 'Alpha', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'part-a', partName: 'Alpha Part' })] },
+      { ...externalGroup(), id: 'group-b', brand: 'Beta', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'part-b', partName: 'Beta Part' })] },
+    ]
+    await generateQuotationPDF(data)
+    const pdf = pdfSpy()
+    const spacerCount = findSpacerRects(pdf).length
+    expect(spacerCount).toBe(2)
+
+    // Table-start y (top of the repeated table header row, "Cost Items" text is
+    // its own vertical center) plus this fixture's own known, fixed structure:
+    // 3 section-label rows ("Part needed" / "- Alpha" / "- Beta") and 3 one-line
+    // item rows (one per section) -- facts about this fixture's data, independent
+    // of the spacer feature itself. The spacer contribution is added separately.
+    const tableHeaderCall = pdf.calls.find((call) => call.text === 'Cost Items')!
+    const tableHeaderEndY = tableHeaderCall.y! + PDF_LAYOUT.table.headerHeight / 2
+    const nonSpacerRowsHeight = 3 * PDF_LAYOUT.table.sectionHeight + 3 * PDF_LAYOUT.table.itemMinHeight
+    const spacerContribution = spacerCount * PDF_LAYOUT.table.itemMinHeight
+    const itemsTotalRowY = tableHeaderEndY + nonSpacerRowsHeight + spacerContribution
+
+    const itemsTotal = pdf.calls.find((call) => call.text === 'Items Total:')!
+    expect(itemsTotal.y).toBeCloseTo(itemsTotalRowY + PDF_LAYOUT.ctl.totalHeight / 2)
+
+    // Nothing between Items Total and the CTL table / Summary depends on the Cost
+    // Items table's own section/spacer count, so these gaps are fixed constants --
+    // asserting them here confirms the shift propagates downstream undistorted.
+    const ctlBar = pdf.calls.find((call) => call.text === 'Consumables / Transportation / Labor Cost (CTL Cost)')!
+    expect(ctlBar.y! - itemsTotal.y!).toBeCloseTo(5.5)
+
+    const totalDue = pdf.calls.find((call) => call.text === 'Total Due')!
+    expect(totalDue.y! - itemsTotal.y!).toBeCloseTo(46.5)
+
+    expect(pdf.pageCount).toBe(1)
+    expectFooterOnlyOnLastPage(pdf)
+  })
+
+  it('a section whose spacer + section row does not fit at the page bottom starts the next page without a spacer, and none is left alone at the bottom of the previous page', async () => {
+    // Empirically confirmed boundary (same 1-line Job Description, same
+    // item-row height): 42 stock items leaves the second section's
+    // spacer+section pair still fitting on page 1; 43 pushes them both to
+    // page 2.
+    const fits = makeData(42)
+    fits.externalGroups = [{ ...externalGroup(), id: 'g', brand: 'Gamma', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'p', partName: 'Gamma Part' })] }]
+    await generateQuotationPDF(fits)
+    const pdfFits = pdfSpy()
+    // The Gamma section itself still fits on page 1 (unrelated downstream
+    // content, e.g. the footer-fit check, may still add a later page --
+    // that is not what this test is about, so only the section's own page
+    // is checked, not the document's total page count).
+    const gammaSectionFits = pdfFits.calls.find((call) => call.text === 'Part needed - Gamma')!
+    expect(gammaSectionFits.page).toBe(1)
+    expect(findSpacerRects(pdfFits).filter((rect) => rect.page === 1)).toHaveLength(1)
+
+    const breaks = makeData(43)
+    breaks.externalGroups = [{ ...externalGroup(), id: 'g', brand: 'Gamma', shippingCost: 0, importTax: 0, parts: [externalPart({ id: 'p', partName: 'Gamma Part' })] }]
+    await generateQuotationPDF(breaks)
+    const pdfBreaks = pdfSpy()
+
+    expect(pdfBreaks.pageCount).toBe(2)
+
+    const gammaSection = pdfBreaks.calls.find((call) => call.text === 'Part needed - Gamma')!
+    expect(gammaSection.page).toBe(2)
+
+    // No spacer at all on page 2 -- the only page-2 rect of spacer shape
+    // would have to sit strictly before the section row's own rect, and
+    // there is none.
+    const sectionHeight = PDF_LAYOUT.table.sectionHeight
+    const gammaSectionRectY = gammaSection.y! - sectionHeight / 2
+    const page2Spacers = findSpacerRects(pdfBreaks).filter((rect) => rect.page === 2)
+    expect(page2Spacers.some((rect) => rect.y + rect.height === gammaSectionRectY)).toBe(false)
+    expect(page2Spacers).toHaveLength(0)
+
+    // Nothing was left alone at the bottom of page 1: no spacer anywhere
+    // on page 1 either (the pair moved to page 2 together).
+    const page1Spacers = findSpacerRects(pdfBreaks).filter((rect) => rect.page === 1)
+    expect(page1Spacers).toHaveLength(0)
+
+    expectFooterOnlyOnLastPage(pdfBreaks)
+  })
+})

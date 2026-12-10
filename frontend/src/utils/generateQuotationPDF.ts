@@ -241,6 +241,39 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 		})
 	}
 
+	// claude_prompt.txt ("Quotation PDF — wrap the Job Description text"):
+	// splits on explicit line breaks ("\n" or "\r\n", normalized to "\n"
+	// first) and wraps each resulting line separately at maxWidth (so a
+	// wrapped line never bridges two lines the user actually typed). Any
+	// run of one or more consecutive blank lines collapses to exactly one
+	// blank line; a blank line at the very start or end is dropped
+	// entirely. Tabs and multiple spaces inside a line are left untouched --
+	// nothing here trims or collapses whitespace within a line, only whole
+	// blank lines.
+	const wrapJobDescriptionLines = (text: string, maxWidth: number): string[] => {
+		const rawLines = text.replace(/\r\n/g, '\n').split('\n')
+
+		let start = 0
+		while (start < rawLines.length && rawLines[start] === '') start++
+
+		let end = rawLines.length
+		while (end > start && rawLines[end - 1] === '') end--
+
+		const trimmed = rawLines.slice(start, end)
+
+		const collapsed: string[] = []
+		for (const line of trimmed) {
+			if (line === '' && collapsed[collapsed.length - 1] === '') continue
+			collapsed.push(line)
+		}
+
+		const wrapped = collapsed.flatMap((line) =>
+			line === '' ? [''] : (pdf.splitTextToSize(line, maxWidth) as string[])
+		)
+
+		return wrapped.length > 0 ? wrapped : ['']
+	}
+
 	const drawPageHeader = () => {
 		y = PDF_LAYOUT.header.top
 
@@ -300,7 +333,38 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 		})
 
 		const jobBoxY = barY + PDF_LAYOUT.header.jobBarHeight
-		const jobBoxHeight = PDF_LAYOUT.header.jobBoxHeight
+
+		const jobText = data.jobDescription || jobName || '-'
+
+		// claude_prompt.txt ("Quotation PDF — wrap the Job Description
+		// text"): same font/size kept (setFont(11, true), unchanged), set
+		// here (before measuring) so splitTextToSize wraps at this font's
+		// real character widths.
+		setFont(11, true)
+
+		// No existing left/right padding constant for this box -- using
+		// the same 2 mm-per-side padding the Cost Items table's own
+		// item-name cells use (xDescription + 2 / descriptionWidth - 4).
+		const JOB_DESC_PADDING_H = 2
+		const jobLines = wrapJobDescriptionLines(
+			jobText,
+			contentWidth - JOB_DESC_PADDING_H * 2
+		)
+
+		// No existing line-height constant for this text either -- derived
+		// with the same `fontSize * 0.4` convention this file already uses
+		// for the only other dynamically-wrapped text block (the Cost
+		// Items table's own item-name cells, see drawPartRows below).
+		const JOB_DESC_LINE_HEIGHT = 11 * 0.4
+		// Backed out so exactly 1 line reproduces today's fixed
+		// jobBoxHeight exactly (1 x lineHeight + padding = jobBoxHeight).
+		const JOB_DESC_VERTICAL_PADDING =
+			PDF_LAYOUT.header.jobBoxHeight - JOB_DESC_LINE_HEIGHT
+
+		const jobBoxHeight = Math.max(
+			PDF_LAYOUT.header.jobBoxHeight,
+			jobLines.length * JOB_DESC_LINE_HEIGHT + JOB_DESC_VERTICAL_PADDING
+		)
 
 		pdf.setDrawColor(...BORDER)
 		pdf.setLineWidth(OUTER_LINE)
@@ -309,13 +373,12 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		setFont(11, true)
 
-		const jobText = data.jobDescription || jobName || '-'
-
-		drawCenteredText(
-			jobText,
+		drawCenteredTextBlock(
+			jobLines,
 			pageWidth / 2,
 			jobBoxY,
 			jobBoxHeight,
+			JOB_DESC_LINE_HEIGHT,
 			{ align: 'center' }
 		)
 
@@ -398,8 +461,8 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		setFont(PDF_LAYOUT.typography.section, true)
 
-		drawCenteredText(label, margin + contentWidth / 2, rowY, rowHeight, {
-			align: 'center',
+		drawCenteredText(label, xDescription + 2, rowY, rowHeight, {
+			align: 'left',
 		})
 
 		y += rowHeight
@@ -411,6 +474,60 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			drawPageHeader()
 			drawTableHeaderRow()
 		}
+	}
+
+	// claude_prompt.txt ("insert one blank spacer row before each new
+	// 'Part needed - ...' section"): a drawn-only row, not a data row --
+	// never added to rows.pdfRows/noBrandRows/brandedRows, so it cannot
+	// affect the Items Total amount, the Summary, or the merged-row logic.
+	// Same height as a one-line item row (Math.max(itemMinHeight, 1 x
+	// lineHeight + itemPadding) = Math.max(5, 1x3+2) = 5, which is exactly
+	// PDF_LAYOUT.table.itemMinHeight already -- no new height value).
+	// Draws only the outer rect (top, bottom, left, right of this row),
+	// the same single call every other row already uses for its own outer
+	// frame -- so the table's left/right edges and the horizontal line
+	// between this row and its neighbours are continuous, exactly as any
+	// other row boundary. Omits: the 4 inner column-divider pdf.line(...)
+	// calls every other row draws, and all text.
+	const drawSpacerRow = () => {
+		const rowHeight = PDF_LAYOUT.table.itemMinHeight
+		const rowY = y
+
+		pdf.setDrawColor(...BORDER)
+		pdf.setLineWidth(INNER_LINE)
+
+		pdf.rect(margin, rowY, contentWidth, rowHeight)
+
+		y += rowHeight
+	}
+
+	// claude_prompt.txt, step 5: reuses the existing ensureSpace() page-break
+	// logic for the (spacer + section row) pair, together. The existing
+	// code has no pre-existing logic keeping a section row together with
+	// its first item row (confirmed by reading drawSectionLabelRow, which
+	// calls no ensureSpace of its own at all) -- so this does not extend
+	// that to the first item row either, only to the spacer+section pair
+	// this task asks for. If ensureSpace() breaks to a new page (detected
+	// by y changing -- ensureSpace leaves y untouched when nothing needs
+	// to move), the repeated table header is followed straight by the
+	// section row, with no spacer at the top of the new page and none left
+	// behind alone at the bottom of the old one.
+	const drawSectionWithSpacer = (label: string, isFirstSection: boolean) => {
+		if (isFirstSection) {
+			drawSectionLabelRow(label)
+			return
+		}
+
+		const spacerHeight = PDF_LAYOUT.table.itemMinHeight
+		const yBeforeEnsure = y
+
+		ensureSpace(spacerHeight + PDF_LAYOUT.table.sectionHeight)
+
+		if (y === yBeforeEnsure) {
+			drawSpacerRow()
+		}
+
+		drawSectionLabelRow(label)
 	}
 
 	const ensureBlockSpace = (needed: number) => {
@@ -651,15 +768,24 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			y += rowHeight
 		}
 
+		// claude_prompt.txt: "except the first section row of the table" --
+		// tracked across both the no-brand branch and the branded loop
+		// below, since whichever of the two draws first is the table's
+		// actual first section (e.g. when there are no no-brand rows at
+		// all, the first branded section is the first section drawn).
+		let isFirstSection = true
+
 		if (noBrandRows.length > 0) {
-			drawSectionLabelRow('Part needed')
+			drawSectionWithSpacer('Part needed', isFirstSection)
+			isFirstSection = false
 			drawPartRows(noBrandRows)
 		}
 
 		brandedRows.forEach((partRows, brandKey) => {
 			const brand = partRows[0]?.brand.trim() || brandKey
 
-			drawSectionLabelRow(`Part needed - ${brand}`)
+			drawSectionWithSpacer(`Part needed - ${brand}`, isFirstSection)
+			isFirstSection = false
 			drawPartRows(partRows)
 
 			const brandShippingRows = shippingRows.filter(
@@ -1352,7 +1478,15 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 		)
 	}
 
+	// claude_prompt.txt ("Quotation PDF — wrap the Job Description text"),
+	// step 6: the file name only -- each run of newline/carriage-return
+	// characters becomes a single space, so a multi-line description
+	// still produces a valid file name. The text actually drawn inside the
+	// PDF (jobText, above) keeps its real line breaks; this does not
+	// change that.
+	const fileNameJobDescription = (data.jobDescription || 'draft').replace(/[\r\n]+/g, ' ')
+
 	pdf.save(
-		`${jobName} - ${data.jobDescription || 'draft'}.pdf`
+		`${jobName} - ${fileNameJobDescription}.pdf`
 	)
 }

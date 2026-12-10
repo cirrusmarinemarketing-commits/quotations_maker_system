@@ -83,7 +83,12 @@ export const PDF_LAYOUT = {
   typography: {
     tableHeader: 8,
     tableText: 7.5,
-    section: 7.5,
+    // [Quotation PDF, claude_prompt.txt ("Part needed - ..." section rows)]:
+    // 0.5 pt larger than `tableText` (the Cost Items table's item-row font,
+    // 7.5) -- used only by the Cost Items table's own section-label rows
+    // ("Part needed" / "Part needed - <brand>"), confirmed the only reader
+    // of this constant.
+    section: 8,
     small: 7.5,
     note: 7.5,
     summary: 9,
@@ -141,7 +146,7 @@ export const CTL_ITEM_DEFS: {
     },
     {
       key: 'labour',
-      label: 'Labour Cost Estimation',
+      label: 'Labor Cost Estimation',
       hasNote: true,
       notePlaceholder:
         'e.g. 1 Day / 1 Technicians: Delay Timer Repair, Replacement of Components & Reinstallation',

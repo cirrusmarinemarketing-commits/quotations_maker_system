@@ -969,7 +969,7 @@ function App() {
     if (!quotationDate) errors.push('Quotation Date')
     if (!customerName.trim()) errors.push('Customer')
     if (!jobDescription.trim()) errors.push('Job Description')
-    if (!hasQuotationLines) errors.push('At least one Part or Labour is required')
+    if (!hasQuotationLines) errors.push('At least one Part or Labor is required')
 
     return errors
   }, [companyId, quotationDate, customerName, jobDescription, hasQuotationLines])
@@ -988,7 +988,7 @@ function App() {
     'Quotation Date': quotationDateFieldRef,
     Customer: customerFieldRef,
     'Job Description': jobDescriptionFieldRef,
-    'At least one Part or Labour is required': addItemsButtonRef,
+    'At least one Part or Labor is required': addItemsButtonRef,
   }
   const focusErrorSummary = useCallback(() => {
     errorSummaryRef.current?.focus()
@@ -2071,7 +2071,7 @@ function App() {
             </div>
 
             <div className="ctl-staff-section" role="group" aria-labelledby="quotation-ctl-staff-heading">
-              <h3 className="ctl-staff-heading" id="quotation-ctl-staff-heading">Labour Staff</h3>
+              <h3 className="ctl-staff-heading" id="quotation-ctl-staff-heading">Labor Staff</h3>
               <div className="ctl-form-grid ctl-staff-grid">
                 {CTL_CONFIG.labour.rates.map((item) => (
                   <div className="ctl-form-field" key={item.key}>

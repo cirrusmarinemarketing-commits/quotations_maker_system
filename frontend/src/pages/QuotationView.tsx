@@ -713,7 +713,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
           <div className="qv-card-head">
             <div>
               <h2>CTL</h2>
-              <p>Consumables, transport, labour</p>
+              <p>Consumables, transport, labor</p>
             </div>
             <span className="qv-card-total">{money(quotation.ctl_total)}</span>
           </div>
