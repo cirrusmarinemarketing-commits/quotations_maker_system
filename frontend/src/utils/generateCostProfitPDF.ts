@@ -229,7 +229,7 @@ export function buildCostProfitPDFDoc(
     const cells: { label: string; value: string; fill?: [number, number, number] | null }[] = [
       { label: 'Quotation total', value: moneyThb(quotation.twoTotals.quotationTotal) },
       { label: 'Discount', value: quotation.discount ? `−${moneyThb(quotation.discount.amountIncVat)}` : '—' },
-      { label: 'Net sales', value: moneyThb(quotation.twoTotals.revenue) },
+      { label: 'Parts net sales Exc. VAT', value: moneyThb(quotation.twoTotals.revenue) },
       { label: 'Cost', value: moneyThb(cost) },
       { label: 'Profit', value: moneyThb(profit), fill: profitFill(profit) },
       { label: 'Margin', value: marginStr(profit, quotation.twoTotals.revenue), fill: profitFill(profit) },
@@ -386,35 +386,62 @@ export function buildCostProfitPDFDoc(
     y += rowH
   }
 
-  const drawTotalRow = (quotation: CostProfitQuotation, partRows: Extract<PdfRow, { type: 'part' }>[]) => {
+  // claude_prompt.txt (this round, "Total row = VAT-inclusive sum of the
+  // rows above"): columns 7/9/10/11 are the sum of what the part/shipping
+  // rows above actually print in that column -- not `discountScenarios[].revenue`
+  // any more. Each row's own contribution is rounded to 2 decimals first
+  // (matching what that row's cell prints), then the rounded contributions
+  // are summed and the sum is rounded again defensively. Rounding per row
+  // first is what guarantees the Total always equals the sum of the printed
+  // row amounts; summing the unrounded values and rounding only once at the
+  // end can disagree by a cent when individual rows round in different
+  // directions. Description rows print nothing in these columns and are
+  // skipped. If no contributing row has a value for a column, there is
+  // nothing to sum and the existing em-dash rendering is kept.
+  type DiscountKey = 'sell' | 'd10' | 'd15' | 'd20'
+  const DISCOUNT_FACTORS: Record<DiscountKey, number> = { sell: 1, d10: 0.9, d15: 0.85, d20: 0.8 }
+  const roundMoney2 = (n: number) => Math.round(n * 100) / 100
+
+  const rowContribution = (row: PdfRow, key: DiscountKey): number | null => {
+    if (row.type === 'part') {
+      if (row.line.unitPriceIncVat == null) return null
+      return roundMoney2(row.line.unitPriceIncVat * row.line.qty * DISCOUNT_FACTORS[key])
+    }
+    if (row.type === 'shipping') {
+      // Shipping rows print the same charged, undiscounted amount in every
+      // one of these columns -- see drawShippingRow's `charged` cells.
+      return row.line.unitPriceIncVat != null ? roundMoney2(row.line.unitPriceIncVat) : null
+    }
+    return null // description rows contribute nothing
+  }
+
+  const sumColumn = (rows: PdfRow[], key: DiscountKey): number | null => {
+    const values = rows.map((r) => rowContribution(r, key)).filter((v): v is number => v != null)
+    if (values.length === 0) return null
+    return roundMoney2(values.reduce((a, b) => a + b, 0))
+  }
+
+  const drawTotalRow = (quotation: CostProfitQuotation, rows: PdfRow[]) => {
+    const partRows = rows.filter((r): r is Extract<PdfRow, { type: 'part' }> => r.type === 'part')
     const fcSum = singleCurrency != null
       ? partRows
         .filter((r) => (r.group?.currency ?? null) === singleCurrency)
         .reduce((s, r) => s + (lineFcValue(r.line, singleCurrency) ?? 0) * r.line.qty, 0)
       : null
     const costTotal = basis === 'quoted' ? quotation.twoTotals.costQuoted : quotation.twoTotals.costBank
-    const d0 = quotation.discountScenarios.find((s) => s.discountPercent === 0)
-    // const sellTotal = d0?.revenue ?? null
-    const shippingSellTotal = quotation.groups
-      .filter((g) => g.kind !== 'other')
-      .flatMap((g) => g.lines)
-      .filter((l) => l.kind === 'shipping')
-      .reduce((sum, l) => sum + (l.unitPriceIncVat ?? 0), 0)
-    const sellTotal = d0?.revenue != null ? d0.revenue + shippingSellTotal : null
 
     const cells: Cell[] = [
-      { col: 1, text: 'Total', align: 'left', bold: true },
+      { col: 1, text: 'Total Inc. VAT', align: 'left', bold: true },
       { col: 2, text: fcText(fcSum, singleCurrency), align: 'right', bold: true, noWrap: true },
       // { col: 3, text: moneyThb(costTotal), align: 'right', bold: true, noWrap: true },
       { col: 3, text: '', align: 'right', bold: true, noWrap: true },
       { col: 5, text: moneyThb(costTotal), align: 'right', bold: true, noWrap: true },
-      { col: 7, text: moneyThb(sellTotal), align: 'right', bold: true, noWrap: true },
+      { col: 7, text: moneyThb(sumColumn(rows, 'sell')), align: 'right', bold: true, noWrap: true },
       { col: 8, text: moneyThb(quotation.totals.passThroughImportTax), align: 'right', bold: true, noWrap: true },
+      { col: 9, text: moneyThb(sumColumn(rows, 'd10')), align: 'right', bold: true, noWrap: true },
+      { col: 10, text: moneyThb(sumColumn(rows, 'd15')), align: 'right', bold: true, noWrap: true },
+      { col: 11, text: moneyThb(sumColumn(rows, 'd20')), align: 'right', bold: true, noWrap: true },
     ]
-    for (const [idx, d] of [[9, 10], [10, 15], [11, 20]] as const) {
-      const scenario = quotation.discountScenarios.find((s) => s.discountPercent === d)
-      cells.push({ col: idx, text: moneyThb(scenario?.revenue != null ? scenario.revenue + shippingSellTotal : null), align: 'right', bold: true, noWrap: true })
-    }
     const { lines, rowH } = measureRow(cells, ROW_SIZE)
     ensureSpace(rowH)
     // claude_prompt.txt, fix 5: "Total row ... #E9EEF5, bold".
@@ -500,15 +527,35 @@ export function buildCostProfitPDFDoc(
     // Right: summary table.
     const sCols = [
       { label: '', w: sumW * 0.22 },
-      { label: 'Quotation total', w: sumW * 0.2 },
+      { label: 'Parts total', w: sumW * 0.2 },
       { label: 'Cost', w: sumW * 0.16 },
-      { label: 'Net sales', w: sumW * 0.16 },
+      { label: 'Parts net sales Exc. VAT', w: sumW * 0.16 },
       { label: 'Profit', w: sumW * 0.16 },
       { label: 'Margin (%)', w: sumW * 0.1 },
     ]
     let sx = sumX
     const sColX: number[] = []
     for (const c of sCols) { sColX.push(sx); sx += c.w }
+
+    // claude_prompt.txt (this round, "Relabel Net sales"): "Parts net sales
+    // Exc. VAT" (24.86 mm at 6.5 pt bold, measured) does not fit on one line
+    // in this 23.52 mm header cell (sumW * 0.16) the way the old "Net sales"
+    // did, so wrap it onto two centered lines at line-height factor 1 (2 x
+    // 6.5pt * factor 1 = 4.586 mm, inside the unchanged 5.5 mm header row);
+    // every other header label still fits on one line and is unaffected.
+    const HEADER_LINE_FACTOR_1_MM = 6.5 * PT_TO_MM
+    const drawSummaryHeaderLabel = (label: string, cx: number, rowY: number, rowH: number, w: number) => {
+      const headerLines: string[] = pdf.splitTextToSize(label, w)
+      if (headerLines.length <= 1) {
+        pdf.text(label, cx, rowY + rowH / 2, { align: 'center', baseline: 'middle' })
+        return
+      }
+      const blockH = headerLines.length * HEADER_LINE_FACTOR_1_MM
+      const top = rowY + rowH / 2 - blockH / 2
+      headerLines.forEach((line, i) => {
+        pdf.text(line, cx, top + HEADER_LINE_FACTOR_1_MM * (i + 0.5), { align: 'center', baseline: 'middle' })
+      })
+    }
 
     let sy = boxTop
     pdf.setFillColor(...HEADER_BG)
@@ -517,7 +564,14 @@ export function buildCostProfitPDFDoc(
     sCols.forEach((c, i) => {
       setBorder()
       pdf.rect(sColX[i], sy, c.w, headH)
-      if (c.label) pdf.text(c.label, sColX[i] + c.w / 2, sy + headH / 2, { align: 'center', baseline: 'middle' })
+      if (!c.label) return
+      // Only this one label needs the wrap path; every other header cell
+      // keeps its exact original single-line draw call, unchanged.
+      if (c.label === 'Parts net sales Exc. VAT') {
+        drawSummaryHeaderLabel(c.label, sColX[i] + c.w / 2, sy, headH, c.w)
+      } else {
+        pdf.text(c.label, sColX[i] + c.w / 2, sy + headH / 2, { align: 'center', baseline: 'middle' })
+      }
     })
     sy += headH
 
@@ -578,13 +632,12 @@ export function buildCostProfitPDFDoc(
   const qnumSpanTop = y
 
   const rows = collectRows(quotation)
-  const partRows = rows.filter((r): r is Extract<PdfRow, { type: 'part' }> => r.type === 'part')
   for (const row of rows) {
     if (row.type === 'part') drawPartRow(row)
     else if (row.type === 'description') drawDescriptionRow(row)
     else drawShippingRow(row)
   }
-  drawTotalRow(quotation, partRows)
+  drawTotalRow(quotation, rows)
 
   if (!tablePageBroke) {
     setBorder()

@@ -242,7 +242,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	}
 
 	const drawPageHeader = () => {
-		y = PDF_LAYOUT.header.top - 8
+		y = PDF_LAYOUT.header.top
 
 		const logoX = margin
 		const logoY = y
@@ -712,7 +712,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			pdf.line(xTotal, rowY, xTotal, rowY + rowHeight)
 
 			setFont(6.8)
-			drawCenteredText('Parts Total:', xPrice - 2, rowY, rowHeight, {
+			drawCenteredText('Items Total:', xPrice - 2, rowY, rowHeight, {
 				align: 'right',
 			})
 
@@ -1206,7 +1206,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	}
 
 	const drawPageFooter = () => {
-		const footerTop = FOOTER_TOP + 2
+		const footerTop = FOOTER_TOP
 
 		let fy = footerTop
 
