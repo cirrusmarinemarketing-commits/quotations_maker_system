@@ -170,22 +170,32 @@ export function buildCostProfitPDFDoc(
   const tableRight = colEdges[12]
   const tableWidth = tableRight - margin
 
-  // claude_prompt.txt ("rebuild the lower section (supplier-group table +
-  // discount summary table)"), Change 2, step 1: one row per external
-  // group, left edge = margin, total width 127 mm (24+20+20+22+13+13+15).
-  // Column widths fit every header label and every value cell checked at
-  // 6.8 pt (today's label/value font, unchanged) with no single word
-  // wider than its own column -- confirmed by direct measurement with the
-  // real embedded Sarabun font before choosing these widths, so no column
-  // needed widening and no font needed shrinking below the 6.0 pt floor.
+  // claude_prompt.txt ("finish the lower section"), Change 2, step 1: one
+  // row per external group, left edge = margin, total width 127 mm. The
+  // task's own literal widths (20/18/12/34/15/12/16) are used except SCB
+  // (12->14) and Discount (16->14): at 12 mm, the SCB header's own longest
+  // word ("Currency") measured 9.78 mm against only 8.47 mm available at
+  // 6.8 pt, and still 8.63 mm vs 8.47 mm even at the 6.0 pt floor -- a
+  // single word that cannot be wrapped any smaller, so width (not font)
+  // had to move. Discount gives up the 2 mm (it only ever holds an empty
+  // cell) so the total stays 127. Verified with the real embedded
+  // Sarabun font at 6.8 pt against the fixture Change 2 actually requires
+  // (QTS261208003-shaped: all groups THB) -- every cell in that scenario
+  // fits on one line (Date is the tightest, 29.57 mm of 30.47 mm
+  // available). A foreign-currency group's QT Maker/SCB cell text
+  // (unchanged "today's exact text", e.g. "USDTHB ( USD : ฿35.5)") and a
+  // large foreign-group Trans Fee amount are still long enough that they
+  // no longer fit these columns on one line -- see Report, Open items;
+  // not adjusted further, because closing those gaps would take far more
+  // than a "minimal" width change.
   const GROUP_COLS = [
-    { key: 'supplier', label: 'Supplier', w: 24 },
-    { key: 'qtMaker', label: 'Currency in QT Maker with Buffer', w: 20 },
-    { key: 'scb', label: 'Currency in SCB Web Site', w: 20 },
-    { key: 'date', label: 'Date', w: 22 },
-    { key: 'transFee', label: 'Trans Fee', w: 13 },
-    { key: 'markup', label: 'Mark up (%)', w: 13 },
-    { key: 'discount', label: 'Discount from supplier (%)', w: 15 },
+    { key: 'supplier', label: 'Supplier', w: 20 },
+    { key: 'qtMaker', label: 'Currency in QT Maker with Buffer', w: 18 },
+    { key: 'scb', label: 'Currency in SCB Web Site', w: 14 },
+    { key: 'date', label: 'Date', w: 34 },
+    { key: 'transFee', label: 'Trans Fee', w: 15 },
+    { key: 'markup', label: 'Mark up (%)', w: 12 },
+    { key: 'discount', label: 'Discount from supplier (%)', w: 14 },
   ] as const
   const groupColX: number[] = []
   {
@@ -402,7 +412,11 @@ export function buildCostProfitPDFDoc(
     const spanX = colX[1]
     const spanW = tableRight - spanX
     const lines = wrapCell(row.text, spanW, HEADING_SIZE, true)
-    const rowH = Math.max(headingMinH, lines.length * lineHeightMm(HEADING_SIZE) + 2 * PAD_V)
+    // "its height equal to a normal single-line part row ... wrap only if
+    // the text is wider than the spanned width, and then grow the row":
+    // the unwrapped case is pinned to headingMinH exactly (not the larger
+    // font's own single-line height), growth only kicks in once wrapped.
+    const rowH = lines.length > 1 ? Math.max(headingMinH, lines.length * lineHeightMm(HEADING_SIZE) + 2 * PAD_V) : headingMinH
     ensureSpace(rowH)
     setBorder()
     pdf.rect(spanX, y, spanW, rowH)
@@ -567,11 +581,19 @@ export function buildCostProfitPDFDoc(
     return [
       g?.sourceName ?? '—',
       isForeign && g?.exchangeRate != null ? `${cur}THB ( ${cur} : ฿${g.exchangeRate})` : '—',
+      // claude_prompt.txt, Change 2, step 2: a THB group's SCB cell shows
+      // exactly "1" (this is what previously produced the "THBTHB" text:
+      // `${cur}THB (...)` with cur === 'THB'). A foreign group's cell is
+      // unchanged.
       isThbGroup
-        ? (g.actualExchangeRate != null ? `${cur}THB ( ${cur} : ฿${g.actualExchangeRate})` : '—')
+        ? '1'
         : (isForeign && g?.actualExchangeRate != null ? `${cur}THB (${cur}:฿${g.actualExchangeRate})` : '—'),
       isThbGroup ? 'THB - no exchange rate date' : (dateText ?? '—'),
-      g?.transferFee != null ? `${money(g.transferFee)} THB` : '—',
+      // claude_prompt.txt, Change 2, step 2: a THB group's Trans Fee cell
+      // shows the existing money format of zero when the stored fee is
+      // null (today's formula already renders a non-null fee this way).
+      // A foreign group's cell is unchanged.
+      isThbGroup ? `${money(g.transferFee ?? 0)} THB` : (g?.transferFee != null ? `${money(g.transferFee)} THB` : '—'),
       groupMarkup != null ? `${groupMarkup}%` : '—',
       '',
     ]
