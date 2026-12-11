@@ -18,6 +18,7 @@ import {
 	CTL_MARKUP,
 	CTL_ITEM_DEFS,
 	computeCtlTotal,
+	EXTRA_TEL_NUMBERS,
 	type CtlItemKey,
 } from './quotationPdfConfig'
 import { getQuotationJobName } from './quotationJobName'
@@ -113,6 +114,26 @@ const loadImageAsDataUrl = (url: string): Promise<string> =>
 				})
 		)
 
+// claude_prompt.txt ("add two phone numbers to the Tel line for every
+// company"), Change 2, step 3: strips every non-digit from `number`, then
+// drops a leading country code ("66") or a leading trunk "0" -- either
+// way reducing it to its bare subscriber digits -- and checks whether
+// that core digit string occurs anywhere in `tel`'s own digits (also
+// stripped of everything but digits, so "+66 82-423-0617", "082-423-0617"
+// and "66824230617" all contain the same core and compare equal,
+// regardless of spaces, dashes, or the +66/leading-0 difference).
+const phoneNumberPresent = (tel: string, number: string): boolean => {
+	const telDigits = tel.replace(/\D/g, '')
+	const numberDigits = number.replace(/\D/g, '')
+	const numberCore = numberDigits.startsWith('66')
+		? numberDigits.slice(2)
+		: numberDigits.startsWith('0')
+			? numberDigits.slice(1)
+			: numberDigits
+
+	return numberCore.length > 0 && telDigits.includes(numberCore)
+}
+
 // ============================================================
 // PDF GENERATOR
 // ============================================================
@@ -168,6 +189,14 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	const ctlItems = data.ctlItems ?? []
 
 	const rows = buildQuotationRows(data.items, externalGroups, data.shippingRule)
+
+	// claude_prompt.txt ("split the output into a Parts set and a CTL
+	// set"), rule 5: lifted out of drawCostTable (which used to compute this
+	// same expression locally) so the Parts-set/CTL-set gating decision
+	// below can read it before any drawing happens.
+	const hasItemRows = rows.pdfRows.some(
+		(row) => row.kind === 'stock' || row.kind === 'external-part'
+	)
 
 	const ctlTotal = ctlItems.reduce((sum, item) => sum + item.total, 0)
 
@@ -541,9 +570,6 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 	const drawCostTable = () => {
 		drawTableHeaderRow()
-		const hasItemRows = rows.pdfRows.some(
-			(row) => row.kind === 'stock' || row.kind === 'external-part'
-		)
 
 		const stockRows = rows.pdfRows.filter((row) => row.kind === 'stock')
 
@@ -1207,24 +1233,29 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	// SUMMARY
 	// ========================================================
 
-	const drawSummary = () => {
+	// claude_prompt.txt ("show the Summary amounts only on the last set"),
+	// Change 1: every amount cell shows "-" (the same dash the Total
+	// Discount row already prints when there is no discount) in every set
+	// except the last one actually produced; the rows, labels, box, fills,
+	// fonts and sizes are unchanged in every set.
+	const drawSummary = (isLastSet: boolean) => {
 		const summaryWidth = ctlPriceWidth + ctlTotalWidth
 		const rowHeight = PDF_LAYOUT.summary.rowHeight
 		const x = pageWidth - margin - summaryWidth
 
 		const summaryRows: [string, string, boolean][] = [
-			['Total', formatMoney(subtotal + shippingTotal + importTaxTotal), false],
+			['Total', isLastSet ? formatMoney(subtotal + shippingTotal + importTaxTotal) : '-', false],
 			...(ctlItems.length > 0
-				? [['Total CTL', formatMoney(ctlTotal), false] as [string, string, boolean]]
+				? [['Total CTL', isLastSet ? formatMoney(ctlTotal) : '-', false] as [string, string, boolean]]
 				: []),
 			[
 				'Total Discount',
-				discountAmount === 0 ? '-' : `- ${formatMoney(discountAmount)}`,
+				!isLastSet || discountAmount === 0 ? '-' : `- ${formatMoney(discountAmount)}`,
 				false,
 			],
-			['Total Exc. VAT', formatMoney(totalExcVat), true],
-			['VAT 7%', formatMoney(vat), true],
-			['Total Due', formatMoney(totalDue), true],
+			['Total Exc. VAT', isLastSet ? formatMoney(totalExcVat) : '-', true],
+			['VAT 7%', isLastSet ? formatMoney(vat) : '-', true],
+			['Total Due', isLastSet ? formatMoney(totalDue) : '-', true],
 		]
 
 		const blockHeight =
@@ -1277,75 +1308,95 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	// PAGE FOOTER
 	// ========================================================
 
-	const drawSignature = (footerTop: number) => {
-		const signatureX = pageWidth - margin - 73
-		const columnWidth = 27
-		const gap = 15
-		const rightX = signatureX + columnWidth + gap
-		const topY = footerTop
+	// claude_prompt.txt ("replace the spacing squeeze with a font-size
+	// reduction"): the previous round fit the footer into 75 mm (step 7 of
+	// the prior round) by tightening spacing, which caused text overlap.
+	// This round restores every one of those spacings to its pre-squeeze
+	// (85 mm era) value -- see the "was X" comments below -- and instead
+	// shrinks every footer font by one common ratio, 0.8 (4/5), each
+	// rounded to the nearest 0.25 pt:
+	//   heading  (Payment Terms:/Remarks: red headings, Bank Information:
+	//             title)       10   -> 8.0
+	//   body     (payment line, Remarks lines, Bank Information lines)
+	//                           8    -> 6.5
+	//   sigLabel (Prepared by/Approved by/Customer Acceptance)
+	//                           6.8  -> 5.5
+	//   sigValue (signature placeholder + date lines)
+	//                           6.2  -> 5.0
+	// 0.8 is the largest ratio for which the footer fits inside 75 mm: the
+	// next size up for the body font (6.75, from ratio 0.85) overflows the
+	// 75 mm footer by ~0.11 mm (content bottom 289.11 mm); 6.5 pt fits with
+	// ~1.47 mm of margin. All four sizes stay at or above the 6.0 pt floor,
+	// so the "stop and report" guard never triggers.
+	const FOOTER_FONT = {
+		heading: 8.0,
+		body: 6.5,
+		sigLabel: 5.5,
+		sigValue: 5.0,
+	}
+	const FOOTER_FONT_RATIO = 0.8
+	// The body font's own effective ratio after rounding to 0.25 pt
+	// (6.5 / 8 = 0.8125, not exactly FOOTER_FONT_RATIO) -- used for every
+	// piece of geometry whose text is actually drawn at FOOTER_FONT.body
+	// (the Remarks line height and the Bank Information box's own line
+	// spacing), so that geometry matches the font that is actually
+	// rendered, not the pre-rounding nominal ratio.
+	const FOOTER_BODY_RATIO = FOOTER_FONT.body / 8
 
-		setFont(6.8, true)
+	// claude_prompt.txt ("move the Bank Information box beside Payment
+	// Terms / Remarks, and put the three signature blocks in one row at
+	// the bottom"), step 3: Prepared by / Approved by / Customer
+	// Acceptance now form ONE row of three equal-width blocks spanning the
+	// full content width (each starting at the left edge of its own
+	// third), instead of two blocks stacked in a narrow right-hand column.
+	// Each block keeps its existing 3-line structure, strings, fonts,
+	// sizes, colors, and the existing vertical spacing between its own
+	// lines (linePitch 8 -> 6.4, datePitch 13 -> 10.4, already scaled by
+	// the common font ratio from the previous round) -- only the shared
+	// row top (rowTop, passed in) and each block's own x changed.
+	const drawSignature = (rowTop: number) => {
+		const blockWidth = contentWidth / 3
+		const linePitch = 8 * FOOTER_FONT_RATIO
+		const datePitch = 13 * FOOTER_FONT_RATIO
 
-		pdf.text('Prepared by', signatureX, topY)
-		pdf.text('Approved by', rightX, topY)
+		const blocks: [string, string][] = [
+			['Prepared by', data.issuerName || '(..............................................)'],
+			['Approved by', '(..............................................)'],
+			['Customer Acceptance', '(..............................................)'],
+		]
 
-		setFont(6.2)
+		blocks.forEach(([title, line], index) => {
+			const x = margin + index * blockWidth
 
-		pdf.text(
-			data.issuerName || '(..............................................)',
-			signatureX,
-			topY + 8
-		)
+			setFont(FOOTER_FONT.sigLabel, true)
+			pdf.text(title, x, rowTop)
 
-		pdf.text(
-			'(..............................................)',
-			rightX,
-			topY + 8
-		)
-
-		pdf.text(`Date: .........................................`, signatureX, topY + 13)
-		pdf.text(`Date: .........................................`, rightX, topY + 13)
-
-		const customerY = topY + 25
-
-		setFont(6.8, true)
-
-		pdf.text(
-			'Customer Acceptance',
-			signatureX,
-			customerY
-		)
-
-		setFont(6.2)
-
-		pdf.text(
-			'(..............................................)',
-			signatureX,
-			customerY + 8
-		)
-
-		pdf.text(
-			`Date: .........................................`,
-			signatureX,
-			customerY + 13
-		)
+			setFont(FOOTER_FONT.sigValue)
+			pdf.text(line, x, rowTop + linePitch)
+			pdf.text(`Date: .........................................`, x, rowTop + datePitch)
+		})
 	}
 
 	const drawPageFooter = () => {
 		const footerTop = FOOTER_TOP
 
+		// ========================================================
+		// LEFT COLUMN: Payment Terms / Remarks
+		// ========================================================
+		// claude_prompt.txt, step 1: unchanged from the previous round --
+		// same x, same fonts/colors, same restored (85 mm-era) spacing,
+		// same wrapping width. Only the Bank Information box that used to
+		// follow them here is gone (it is now the right column below).
 		let fy = footerTop
-
-		drawSignature(footerTop)
 
 		pdf.setTextColor(...NOTE_RED)
 		pdf.setFont('helvetica', 'bold')
-		pdf.setFontSize(10)
+		pdf.setFontSize(FOOTER_FONT.heading)
 
 		pdf.text('Payment Terms:', margin, fy)
 		fy += 5
 
-		setFont(8)
+		setFont(FOOTER_FONT.body)
 
 		pdf.text(
 			`- Full payment is needed to confirm the order. (${formatMoney(totalDue)} THB)`,
@@ -1357,12 +1408,12 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		pdf.setTextColor(...NOTE_RED)
 		pdf.setFont('helvetica', 'bold')
-		pdf.setFontSize(10)
+		pdf.setFontSize(FOOTER_FONT.heading)
 
 		pdf.text('Remarks:', margin, fy)
 		fy += 5
 
-		setFont(8)
+		setFont(FOOTER_FONT.body)
 
 		const remarks = [
 			'This quotation is only the estimate price and valid for 30 days. VAT is included.',
@@ -1375,6 +1426,12 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			'Project start date can be confirmed after deposit or full payment is made.',
 		]
 
+		// The remark line's own text height scales with the body font's
+		// effective ratio (3.5 at the old 8 pt -> 3.5 * 0.8125 = 2.84375 at
+		// the new 6.5 pt); the "+ 1" gap after each line is restored flat,
+		// not scaled.
+		const remarkLineHeight = 3.5 * FOOTER_BODY_RATIO
+
 		remarks.forEach((remark) => {
 			const lines = pdf.splitTextToSize(
 				`- ${remark}`,
@@ -1382,35 +1439,43 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 			)
 
 			pdf.text(lines, margin + 2, fy)
-			fy += lines.length * 3.5 + 1
+			fy += lines.length * remarkLineHeight + 1
 		})
 
-		fy += 3
+		// claude_prompt.txt ("tighten the footer..."), Change 1, step 1:
+		// the left column's own bottom, needed below to place the
+		// signature row directly under whichever column is taller.
+		const leftColumnBottom = fy
 
-		const boxHeight = PDF_LAYOUT.bank.boxHeight
-		const boxY = fy
-		const contentX =
-			margin + PDF_LAYOUT.bank.paddingHorizontal
+		// ========================================================
+		// RIGHT COLUMN: Bank Information box
+		// ========================================================
+		// claude_prompt.txt, step 2: top-aligned with the left column
+		// (footerTop), placed to its right with a 4 mm gap, width
+		// = W - 100 - 4 = 86 mm on A4, right edge at the right content
+		// edge. Lines wider than the box's inner width wrap onto a second
+		// line (splitTextToSize at the inner width, same font/size); the
+		// box height is its (scaled) content height plus its existing
+		// (unscaled) padding, so it follows the wrapped line count.
+		const FOOTER_LEFT_COLUMN_WIDTH = 100
+		const FOOTER_COLUMN_GAP = 4
 
-		pdf.setDrawColor(...BORDER)
-		pdf.setLineWidth(OUTER_LINE)
+		const bankBoxX = margin + FOOTER_LEFT_COLUMN_WIDTH + FOOTER_COLUMN_GAP
+		const bankBoxWidth = contentWidth - FOOTER_LEFT_COLUMN_WIDTH - FOOTER_COLUMN_GAP
+		const bankBoxY = footerTop
+		const bankInnerWidth = bankBoxWidth - 2 * PDF_LAYOUT.bank.paddingHorizontal
+		const bankContentX = bankBoxX + PDF_LAYOUT.bank.paddingHorizontal
 
-		pdf.rect(
-			margin,
-			boxY,
-			contentWidth,
-			boxHeight
-		)
-
-		setFont(10, true)
-
-		pdf.text(
-			'Bank Information:',
-			contentX,
-			boxY + PDF_LAYOUT.bank.paddingTop
-		)
-
-		setFont(8)
+		// FOOTER_BANK_FIXED_PADDING derives the "existing padding" from the
+		// box's own original, fixed 30 mm/6-line height: 30 - titleSpacing(5)
+		// - 5 x lineHeight(3.5) = 7.5 (paddingTop 5 + the box's existing
+		// bottom clearance below the last line, 2.5 -- both unscaled).
+		const FOOTER_BANK_FIXED_PADDING =
+			PDF_LAYOUT.bank.boxHeight -
+			PDF_LAYOUT.bank.titleSpacing -
+			5 * PDF_LAYOUT.bank.lineHeight
+		const bankTitleSpacing = PDF_LAYOUT.bank.titleSpacing * FOOTER_BODY_RATIO
+		const bankLineHeight = PDF_LAYOUT.bank.lineHeight * FOOTER_BODY_RATIO
 
 		// [Companies -> core migration] bank.address/bank.tel used to be the
 		// COMPANY's own address/tel, duplicated into each BANKS[code] entry
@@ -1418,50 +1483,253 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 		// COMPANY itself -- now read directly from the company record,
 		// which is the one real source for them either way.
 		const bank = defaultBankAccount
-		const bankLines = [
+
+		// claude_prompt.txt ("split the Bank Information box into two
+		// parts"), Change 2: part 1 (unchanged) is the title plus these 4
+		// lines; part 2 is a company-name heading (same font as the title)
+		// plus the Address/Tel lines, moved out of part 1 -- same strings,
+		// fallbacks and wrapping as before, just regrouped.
+		const bankPart1Lines = [
 			`Bank Name : ${bank?.bankName ?? '—'} (${bank?.branch ?? '—'})`,
 			`Bank Address : ${bank?.bankAddress ?? '—'}`,
 			`A/C Name : ${bank?.accountName ?? '—'}`,
 			`A/C No : ${bank?.accountNo ?? '—'} (${bank?.accountType ?? 'Savings Account'})   ;   Swift code : ${bank?.swift ?? '—'}`,
+		]
+		// claude_prompt.txt ("add two phone numbers to the Tel line for
+		// every company"), Change 2: appended after the company's own
+		// tel number(s), skipping any of the two that already appears in
+		// it (phoneNumberPresent, compared by digits only); when the
+		// company has no tel at all (the existing `== null` fallback that
+		// used to show an em dash), the line shows only the two added
+		// numbers, with no em dash.
+		const missingTel = companyDetail.tel == null
+		const companyTel = companyDetail.tel ?? ''
+		const extraTelNumbers = EXTRA_TEL_NUMBERS.filter(
+			(number) => missingTel || !phoneNumberPresent(companyTel, number)
+		)
+		const telValue = missingTel
+			? extraTelNumbers.join(', ')
+			: [companyTel, ...extraTelNumbers].join(', ')
+
+		const bankPart2Lines = [
 			`Address : ${companyDetail.address ?? '—'}`,
-			`Tel : ${companyDetail.tel ?? '—'}`,
+			`Tel : ${telValue}`,
 		]
 
-		const firstLineY =
-			boxY +
+		setFont(FOOTER_FONT.body)
+		const wrappedPart1Lines = bankPart1Lines.map(
+			(line) => pdf.splitTextToSize(line, bankInnerWidth) as string[]
+		)
+		const wrappedPart2Lines = bankPart2Lines.map(
+			(line) => pdf.splitTextToSize(line, bankInnerWidth) as string[]
+		)
+		const totalWrappedPart1Lines = wrappedPart1Lines.reduce((sum, lines) => sum + lines.length, 0)
+		const totalWrappedPart2Lines = wrappedPart2Lines.reduce((sum, lines) => sum + lines.length, 0)
+
+		// claude_prompt.txt ("fix the overlapping divider/heading"),
+		// Change 1: a real 3 mm of CLEAR SPACE between the visual bottom
+		// of part 1's last line (its own baseline + the body font's own
+		// descender) and the visual top of the part-2 heading (its own
+		// baseline - the heading font's own ascent), with the divider
+		// centered in that clear space. Ascent/descent computed from each
+		// font's real size using the standard Helvetica AFM metrics
+		// (ascender 718/1000 em, descender 207/1000 em) -- the only font
+		// this file ever uses, bold or regular (Helvetica-Bold shares the
+		// same standard ascender/descender as Helvetica).
+		const HELVETICA_ASCENT_RATIO = 0.718
+		const HELVETICA_DESCENT_RATIO = 0.207
+		const fontHeightMM = (fontSize: number, ratio: number) =>
+			(fontSize * ratio) / pdf.internal.scaleFactor
+		const BANK_DIVIDER_CLEAR_SPACE = 3
+
+		// part 1's last line's own descender + the 3 mm clear space + the
+		// part-2 heading's own ascent -- replaces the previous (too
+		// small) flat bankLineHeight gap that let the divider run through
+		// both pieces of text.
+		const part1ToPart2Gap =
+			fontHeightMM(FOOTER_FONT.body, HELVETICA_DESCENT_RATIO) +
+			BANK_DIVIDER_CLEAR_SPACE +
+			fontHeightMM(FOOTER_FONT.heading, HELVETICA_ASCENT_RATIO)
+
+		const boxHeight =
+			FOOTER_BANK_FIXED_PADDING +
+			bankTitleSpacing +
+			(totalWrappedPart1Lines - 1) * bankLineHeight +
+			part1ToPart2Gap + // part 1's last line -> the part-2 heading (3 mm of real clear space, divider centered in it)
+			bankTitleSpacing + // part-2 heading -> its first line, same spacing as under "Bank Information:"
+			(totalWrappedPart2Lines - 1) * bankLineHeight
+
+		pdf.setDrawColor(...BORDER)
+		pdf.setLineWidth(OUTER_LINE)
+
+		pdf.rect(
+			bankBoxX,
+			bankBoxY,
+			bankBoxWidth,
+			boxHeight
+		)
+
+		setFont(FOOTER_FONT.heading, true)
+
+		pdf.text(
+			'Bank Information:',
+			bankContentX,
+			bankBoxY + PDF_LAYOUT.bank.paddingTop
+		)
+
+		setFont(FOOTER_FONT.body)
+
+		let bankLineY =
+			bankBoxY +
 			PDF_LAYOUT.bank.paddingTop +
-			PDF_LAYOUT.bank.titleSpacing
+			bankTitleSpacing
 
-		bankLines.forEach((line, index) => {
-			pdf.text(
-				line,
-				contentX,
-				firstLineY + index * PDF_LAYOUT.bank.lineHeight
-			)
-		})
+		const drawBankLines = (wrappedLines: string[][]) => {
+			wrappedLines.forEach((lines) => {
+				pdf.text(lines, bankContentX, bankLineY, {
+					// Matches the wrapped lines' own actual advance to
+					// bankLineHeight (jsPDF's own default multi-line spacing
+					// would not otherwise equal it) -- the same technique the
+					// CTL item notes already use elsewhere in this file.
+					lineHeightFactor:
+						(bankLineHeight * pdf.internal.scaleFactor) / pdf.getFontSize(),
+				})
+
+				bankLineY += lines.length * bankLineHeight
+			})
+		}
+
+		drawBankLines(wrappedPart1Lines)
+
+		// After drawBankLines, bankLineY sits one full bankLineHeight
+		// pitch past part 1's own last line's baseline -- recover that
+		// baseline, then place the divider and the part-2 heading using
+		// the real 3 mm clear-space gap computed above (part1ToPart2Gap),
+		// not the flat pitch that used to let them overlap.
+		const part1LastLineBaselineY = bankLineY - bankLineHeight
+		const part1LastLineBottom =
+			part1LastLineBaselineY + fontHeightMM(FOOTER_FONT.body, HELVETICA_DESCENT_RATIO)
+
+		// Divider: same color/width as before (BORDER, INNER_LINE -- the
+		// thinnest line width already used for table cell borders in this
+		// PDF; OUTER_LINE is also 0.1 mm, so this is the inner-divider-
+		// style one, matching e.g. the Summary's own vertical divider
+		// line), spanning the box's inner width, centered in the 3 mm
+		// clear space.
+		const dividerY = part1LastLineBottom + BANK_DIVIDER_CLEAR_SPACE / 2
+		pdf.setDrawColor(...BORDER)
+		pdf.setLineWidth(INNER_LINE)
+		pdf.line(bankContentX, dividerY, bankContentX + bankInnerWidth, dividerY)
+
+		bankLineY = part1LastLineBaselineY + part1ToPart2Gap
+
+		setFont(FOOTER_FONT.heading, true)
+
+		pdf.text(
+			companyDetail.name || '—',
+			bankContentX,
+			bankLineY
+		)
+
+		bankLineY += bankTitleSpacing
+
+		setFont(FOOTER_FONT.body)
+
+		drawBankLines(wrappedPart2Lines)
+
+		// ========================================================
+		// SIGNATURE ROW
+		// ========================================================
+		// claude_prompt.txt ("tighten the footer by closing the empty
+		// space above the signature row"), Change 1, step 1: directly
+		// below the taller of the two columns, with the same 4 mm gap
+		// used between the columns themselves -- computed from each
+		// column's own actual bottom for this document (not assumed), so
+		// this stays correct even if real bank data ever makes the Bank
+		// Information box taller than the (always-static) Remarks column.
+		const bankBoxBottom = bankBoxY + boxHeight
+		const rowTop = Math.max(leftColumnBottom, bankBoxBottom) + FOOTER_COLUMN_GAP
+
+		drawSignature(rowTop)
 	}
 
 	// ========================================================
-	// DRAW EVERYTHING
+	// DRAW EVERYTHING -- a Parts set, then a CTL set, in one PDF
 	// ========================================================
+	// claude_prompt.txt ("split the output into a Parts set and a CTL
+	// set"): each set is the old single flow's own slice (Parts: header,
+	// cost table, shipping info, notes, summary; CTL: header, CTL table,
+	// summary) followed by the old "did this content run into the footer"
+	// check, now per set via finishSet(). A set draws only when it has its
+	// own content (rule 5); the Parts set is also the fallback when the
+	// quotation has neither Cost Items rows nor CTL items, reproducing
+	// today's single-flow output for that case unchanged. The CTL set
+	// always starts on a new page -- except when it is the very first (and
+	// only) set drawn, since page 1 already exists and is still unused
+	// then.
+	const hasCtlItems = ctlItems.length > 0
 
-	drawPageHeader()
-	drawCostTable()
-	drawShippingInfo()
-	drawNotes()
-	drawCtlTable()
-	drawSummary()
+	const footerPages: number[] = []
+	let anySetDrawn = false
 
-	if (y > FOOTER_TOP) {
-		pdf.addPage()
+	const finishSet = () => {
+		if (y > FOOTER_TOP) {
+			pdf.addPage()
+			drawPageHeader()
+		}
+
+		footerPages.push(pdf.getNumberOfPages())
+	}
+
+	// claude_prompt.txt ("show the Summary amounts only on the last set"),
+	// Change 1, step 4: decided from which sets are actually produced, not
+	// from the quotation's data -- the CTL set, when produced, is always
+	// drawn after (and so is always the real last set); the Parts set is
+	// last only when no CTL set is produced at all.
+	const isCtlSetLast = hasCtlItems
+
+	if (hasItemRows || !hasCtlItems) {
 		drawPageHeader()
+		drawCostTable()
+		drawShippingInfo()
+		drawNotes()
+		drawSummary(!isCtlSetLast)
+		finishSet()
+		anySetDrawn = true
 	}
 
-	const pageCount = pdf.getNumberOfPages()
-	const lastPage = pageCount
+	if (hasCtlItems) {
+		if (anySetDrawn) {
+			pdf.addPage()
+		}
 
-	pdf.setPage(lastPage)
-	drawPageFooter()
+		drawPageHeader()
+		drawCtlTable()
+		// claude_prompt.txt ("show the red Note in the CTL set too"),
+		// Change 2: the same red Note, drawn by the same function the
+		// Parts set already uses (same text source, style, box), directly
+		// below "CTL Total:" and before the Summary -- no shipping/
+		// delivery info line here (that stays Parts-set-only, and is
+		// simply never called in this branch). drawNotes() already reads
+		// data.note fresh and no-ops when it is empty, and already uses
+		// ensureBlockSpace (so it is kept off a page break the same way
+		// the Parts set's own Note is, and the live y it advances is all
+		// drawSummary/finishSet below ever read) -- nothing about it
+		// needed to change to be called a second time here.
+		drawNotes()
+		drawSummary(isCtlSetLast)
+		finishSet()
+		anySetDrawn = true
+	}
+
+	for (const page of footerPages) {
+		pdf.setPage(page)
+		drawPageFooter()
+	}
+
+	// Continuous numbering across the whole file (both sets), computed only
+	// now that every page either set may have added already exists.
+	const pageCount = pdf.getNumberOfPages()
 
 	for (let page = 1; page <= pageCount; page++) {
 		pdf.setPage(page)

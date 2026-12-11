@@ -110,10 +110,30 @@ export const PDF_LAYOUT = {
   },
 
   footer: {
-    height: 85,
+    // claude_prompt.txt ("tighten the footer by closing the empty space
+    // above the signature row"), Change 1, step 3: 75 -> 60. This is the
+    // footer's own content height (footer content top to the bottom of
+    // the signature row's last line), rounded up to a whole millimetre,
+    // for the expected/standard layout -- the left column (Payment
+    // Terms/Remarks, 44.75 mm, entirely static content) is taller than
+    // the Bank Information box in its own standard (unwrapped, 25.78125
+    // mm) state, so: 44.75 (left column) + 4 (the same gap used between
+    // the two columns) + 10.4 (the signature row's own title-to-Date-line
+    // span, unchanged) = 59.15, rounded up to 60. See
+    // generateQuotationPDF.ts's drawPageFooter for the actual, per-document
+    // dynamic placement (below whichever column is actually taller) --
+    // this config value assumes the standard case.
+    height: 60,
     bottomMargin: 8,
   },
 }
+
+// claude_prompt.txt ("add two phone numbers to the Tel line for every
+// company"), Change 2, step 1: appended after the company's own tel
+// number(s) (or shown alone if the company has no tel), skipping any
+// that already appears in the company's own tel text (compared by
+// digits only -- see generateQuotationPDF.ts's phoneNumberPresent).
+export const EXTRA_TEL_NUMBERS = ['+66 82-423-0617', '+66 82-423-0618']
 
 // ---- CTL ----
 export const CTL_MARKUP = 0.07
