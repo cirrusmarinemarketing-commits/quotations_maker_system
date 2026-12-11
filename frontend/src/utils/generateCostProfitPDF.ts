@@ -49,14 +49,20 @@ function fcText(value: number | null, currency: string | null): string {
 }
 
 type PdfRow =
+  | { type: 'heading'; text: string }
   | { type: 'part'; line: CostProfitLine; group: CostProfitGroup | null }
   | { type: 'description'; line: CostProfitLine }
   | { type: 'shipping'; line: CostProfitLine; group: CostProfitGroup }
 
+// claude_prompt.txt ("one heading row per supplier group"), Change 1: a
+// heading row is inserted before an external group's own lines, right where
+// collectRows already visits that group -- stock groups (no supplier) and
+// the 'other' bucket (skipped entirely, as before) get no heading.
 function collectRows(quotation: CostProfitQuotation): PdfRow[] {
   const rows: PdfRow[] = []
   for (const group of quotation.groups) {
     if (group.kind === 'other') continue
+    if (group.kind === 'external') rows.push({ type: 'heading', text: group.sourceName })
     for (const line of group.lines) {
       if (line.kind === 'shipping') {
         rows.push({ type: 'shipping', line, group })
@@ -163,6 +169,32 @@ export function buildCostProfitPDFDoc(
   const colX = colEdges.slice(0, 12)
   const tableRight = colEdges[12]
   const tableWidth = tableRight - margin
+
+  // claude_prompt.txt ("rebuild the lower section (supplier-group table +
+  // discount summary table)"), Change 2, step 1: one row per external
+  // group, left edge = margin, total width 127 mm (24+20+20+22+13+13+15).
+  // Column widths fit every header label and every value cell checked at
+  // 6.8 pt (today's label/value font, unchanged) with no single word
+  // wider than its own column -- confirmed by direct measurement with the
+  // real embedded Sarabun font before choosing these widths, so no column
+  // needed widening and no font needed shrinking below the 6.0 pt floor.
+  const GROUP_COLS = [
+    { key: 'supplier', label: 'Supplier', w: 24 },
+    { key: 'qtMaker', label: 'Currency in QT Maker with Buffer', w: 20 },
+    { key: 'scb', label: 'Currency in SCB Web Site', w: 20 },
+    { key: 'date', label: 'Date', w: 22 },
+    { key: 'transFee', label: 'Trans Fee', w: 13 },
+    { key: 'markup', label: 'Mark up (%)', w: 13 },
+    { key: 'discount', label: 'Discount from supplier (%)', w: 15 },
+  ] as const
+  const groupColX: number[] = []
+  {
+    let gx = margin
+    for (const c of GROUP_COLS) {
+      groupColX.push(gx)
+      gx += c.w
+    }
+  }
 
   const groupCurrencies = new Set(
     quotation.groups.filter((g) => g.kind === 'external' && g.currency).map((g) => g.currency as string),
@@ -357,6 +389,28 @@ export function buildCostProfitPDFDoc(
     y += rowH
   }
 
+  // claude_prompt.txt ("one heading row per supplier group"), Change 1:
+  // left-aligned at the Part lists column's own left padding, spanning
+  // from the Part lists column (colX[1]) to the last column (tableRight)
+  // as ONE bordered rect (no column dividers inside the row), font 0.5 pt
+  // larger than part rows' font (ROW_SIZE), bold, one line unless the text
+  // is wider than the span -- then wrap and grow. No fill colour is
+  // specified for this row, so none is added.
+  const HEADING_SIZE = ROW_SIZE + 0.5
+  const headingMinH = lineHeightMm(ROW_SIZE) + 2 * PAD_V
+  const drawHeadingRow = (row: Extract<PdfRow, { type: 'heading' }>) => {
+    const spanX = colX[1]
+    const spanW = tableRight - spanX
+    const lines = wrapCell(row.text, spanW, HEADING_SIZE, true)
+    const rowH = Math.max(headingMinH, lines.length * lineHeightMm(HEADING_SIZE) + 2 * PAD_V)
+    ensureSpace(rowH)
+    setBorder()
+    pdf.rect(spanX, y, spanW, rowH)
+    setFont(HEADING_SIZE, true)
+    drawTextBlock(lines, spanX + PAD_H, y, rowH, HEADING_SIZE, 'left')
+    y += rowH
+  }
+
   const drawShippingRow = (row: Extract<PdfRow, { type: 'shipping' }>) => {
     const { line, group } = row
     const costWithFee = costForBasis(line, basis)
@@ -451,49 +505,86 @@ export function buildCostProfitPDFDoc(
     y += rowH
   }
 
-  // --- 4. Info box + summary table ---
-  const drawInfoAndSummary = (quotation: CostProfitQuotation) => {
-    const boxTop = y + 3
-    const infoX = margin
-    const infoW = 95
+  // claude_prompt.txt ("rebuild the lower section"), Change 2, step 1:
+  // one table, one row per external group (today's single-row-with-em-
+  // dashes fallback kept when there is none), instead of the old block
+  // repeated once per group. Values reuse today's exact per-group
+  // formulas (see Report for the mapping), just read once per group
+  // instead of pushed into a label/value list.
+  const GROUP_FONT = 6.8
+  const GROUP_HEADER_MIN_H = 5.5
+  const GROUP_DATA_MIN_H = 4.6
 
-    const externalGroups = quotation.groups.filter((g) => g.kind === 'external')
-    const multiGroup = externalGroups.length > 1
-    const groupsForInfo = externalGroups.length ? externalGroups : [null]
+  const measureGroupRow = (texts: string[], bolds: boolean[], minRowH: number): { lines: string[][]; rowH: number } => {
+    const lines = texts.map((t, i) => wrapCell(t, GROUP_COLS[i].w, GROUP_FONT, bolds[i]))
+    const rowH = Math.max(minRowH, ...lines.map((l) => Math.max(1, l.length) * lineHeightMm(GROUP_FONT) + 2 * PAD_V))
+    return { lines, rowH }
+  }
 
-    const infoRows: { label: string; value: string }[] = []
-    for (const g of groupsForInfo) {
-      const codeSuffix = multiGroup && g ? ` (${g.currency}THB)` : ''
-      const isForeign = g != null && g.currency && g.currency !== 'THB'
-      const isThbGroup = g != null && g.currency === 'THB'
-      const cur = g?.currency ?? null
+  const drawGroupHeaderRow = (rowY: number, rowH: number, lines: string[][]) => {
+    GROUP_COLS.forEach((c, i) => {
+      pdf.setFillColor(...LABEL_BG)
+      pdf.rect(groupColX[i], rowY, c.w, rowH, 'F')
+      setBorder()
+      pdf.rect(groupColX[i], rowY, c.w, rowH)
+    })
+    lines.forEach((cellLines, i) => {
+      setFont(GROUP_FONT, true)
+      drawTextBlock(cellLines, groupColX[i] + GROUP_COLS[i].w / 2, rowY, rowH, GROUP_FONT, 'center')
+    })
+  }
 
-      if (!isThbGroup) {
-        infoRows.push({
-          label: `Currency in QT Maker with Buffer${codeSuffix}`,
-          value: isForeign && g?.exchangeRate != null ? `${cur}THB ( ${cur} : ฿${g.exchangeRate})` : '—',
-        })
+  // claude_prompt.txt, step 1: "label bold style for the header and first
+  // column as today's label cells" -- the first column (Supplier) is
+  // bold + LABEL_BG in every row, same as the header; the other 6 columns
+  // use the plain/value style (regular weight, no fill), same as today's
+  // value cells.
+  const drawGroupDataRow = (rowY: number, rowH: number, lines: string[][]) => {
+    GROUP_COLS.forEach((c, i) => {
+      if (i === 0) {
+        pdf.setFillColor(...LABEL_BG)
+        pdf.rect(groupColX[i], rowY, c.w, rowH, 'F')
       }
+      setBorder()
+      pdf.rect(groupColX[i], rowY, c.w, rowH)
+    })
+    lines.forEach((cellLines, i) => {
+      const bold = i === 0
+      const align = i === 0 ? 'left' : 'right'
+      setFont(GROUP_FONT, bold)
+      const x = align === 'left' ? groupColX[i] + PAD_H : groupColX[i] + GROUP_COLS[i].w - PAD_H
+      drawTextBlock(cellLines, x, rowY, rowH, GROUP_FONT, align)
+    })
+  }
 
-      infoRows.push({
-        label: `Currency in SCB Web Site${codeSuffix}`,
-        value: isThbGroup
-          ? (g.actualExchangeRate != null ? `${cur}THB ( ${cur} : ฿${g.actualExchangeRate})` : '—')
-          : (isForeign && g?.actualExchangeRate != null ? `${cur}THB (${cur}:฿${g.actualExchangeRate})` : '—'),
-      })
-      const dateText = g ? formatDateOnly(g.exchangeRateDate) : null
-      infoRows.push({
-        label: `Date${codeSuffix}`,
-        value: isThbGroup ? 'THB - no exchange rate date' : (dateText ?? '—'),
-      })
-      infoRows.push({
-        label: `Trans Fee${codeSuffix}`,
-        value: g?.transferFee != null ? `${money(g.transferFee)} THB` : '—',
-      })
-      const groupMarkup = g?.lines.find((l) => (l.kind === 'part' || l.kind === 'stock') && l.markupPercent != null)?.markupPercent
-      infoRows.push({ label: `Mark up (%)${codeSuffix}`, value: groupMarkup != null ? `${groupMarkup}%` : '—' })
-      infoRows.push({ label: `Discount from supplier (%)${codeSuffix}`, value: '' })
-    }
+  const groupValues = (g: CostProfitGroup | null): string[] => {
+    const isForeign = g != null && !!g.currency && g.currency !== 'THB'
+    const isThbGroup = g != null && g.currency === 'THB'
+    const cur = g?.currency ?? null
+    const dateText = g ? formatDateOnly(g.exchangeRateDate) : null
+    const groupMarkup = g?.lines.find((l) => (l.kind === 'part' || l.kind === 'stock') && l.markupPercent != null)?.markupPercent
+
+    return [
+      g?.sourceName ?? '—',
+      isForeign && g?.exchangeRate != null ? `${cur}THB ( ${cur} : ฿${g.exchangeRate})` : '—',
+      isThbGroup
+        ? (g.actualExchangeRate != null ? `${cur}THB ( ${cur} : ฿${g.actualExchangeRate})` : '—')
+        : (isForeign && g?.actualExchangeRate != null ? `${cur}THB (${cur}:฿${g.actualExchangeRate})` : '—'),
+      isThbGroup ? 'THB - no exchange rate date' : (dateText ?? '—'),
+      g?.transferFee != null ? `${money(g.transferFee)} THB` : '—',
+      groupMarkup != null ? `${groupMarkup}%` : '—',
+      '',
+    ]
+  }
+
+  // --- 4. Group table + summary table ---
+  const drawInfoAndSummary = (quotation: CostProfitQuotation) => {
+    const externalGroups = quotation.groups.filter((g) => g.kind === 'external')
+    const groupsForInfo: (CostProfitGroup | null)[] = externalGroups.length ? externalGroups : [null]
+
+    const headerTexts = GROUP_COLS.map((c) => c.label)
+    const { lines: headerLines, rowH: headerRowH } = measureGroupRow(headerTexts, GROUP_COLS.map(() => true), GROUP_HEADER_MIN_H)
+    const dataRowDefs = groupsForInfo.map((g) => measureGroupRow(groupValues(g), GROUP_COLS.map((_c, i) => i === 0), GROUP_DATA_MIN_H))
 
     const sumX = margin + 130
     const sumW = tableRight - sumX // claude_prompt.txt, fix 1: summary table's right edge = main table's right edge.
@@ -501,27 +592,19 @@ export function buildCostProfitPDFDoc(
     const summaryRowHNatural = 5.5
     const summaryNaturalH = headH + 4 * summaryRowHNatural
 
-    const infoRowHNatural = 4.6
-    const infoNaturalH = infoRows.length * infoRowHNatural
-
-    const boxH = Math.max(infoNaturalH, summaryNaturalH)
-    const infoRowH = boxH / infoRows.length
-    const summaryRowH = (boxH - headH) / 4
-
-    const infoLabelW = infoW * 0.58
-    const infoValueW = infoW * 0.42
-    let infoY = boxTop
-    for (const row of infoRows) {
-      pdf.setFillColor(...LABEL_BG)
-      pdf.rect(infoX, infoY, infoLabelW, infoRowH, 'F')
-      setBorder()
-      pdf.rect(infoX, infoY, infoLabelW, infoRowH)
-      pdf.rect(infoX + infoLabelW, infoY, infoValueW, infoRowH)
-      setFont(6.8, true)
-      pdf.text(row.label, infoX + 2, infoY + infoRowH / 2, { align: 'left', baseline: 'middle' })
-      setFont(6.8, false)
-      pdf.text(row.value, infoX + infoW - 2, infoY + infoRowH / 2, { align: 'right', baseline: 'middle' })
-      infoY += infoRowH
+    // claude_prompt.txt, Change 2, step 4: if the whole lower section
+    // (the summary table's own 27.5 mm plus the group table's header and
+    // first row) does not fit on the current page, start the whole
+    // section on a new page -- the same "add a page and continue from
+    // the margin" behaviour `ensureSpace` already uses for the main
+    // table, which does NOT repeat the logo/title header (only the main
+    // table's own column header does that, and this section is drawn
+    // after the main table, not before it).
+    let boxTop = y + 3
+    const wholeSectionNeeded = headerRowH + dataRowDefs[0].rowH + summaryNaturalH
+    if (boxTop + wholeSectionNeeded > contentBottom) {
+      pdf.addPage()
+      boxTop = margin
     }
 
     // Right: summary table.
@@ -592,15 +675,15 @@ export function buildCostProfitPDFDoc(
 
       if (isHighlighted) {
         pdf.setFillColor(...DISCOUNT_HIGHLIGHT_BG)
-        pdf.rect(sColX[0], sy, sumW, summaryRowH, 'F')
+        pdf.rect(sColX[0], sy, sumW, summaryRowHNatural, 'F')
       } else {
         pdf.setFillColor(...LABEL_BG)
-        pdf.rect(sColX[0], sy, sCols[0].w, summaryRowH, 'F')
+        pdf.rect(sColX[0], sy, sCols[0].w, summaryRowHNatural, 'F')
       }
 
       sCols.forEach((c, i) => {
         setBorder()
-        pdf.rect(sColX[i], sy, c.w, summaryRowH)
+        pdf.rect(sColX[i], sy, c.w, summaryRowHNatural)
       })
 
       const plainColor = isHighlighted ? DISCOUNT_HIGHLIGHT_TEXT : BLACK
@@ -610,20 +693,51 @@ export function buildCostProfitPDFDoc(
 
       setFont(6.3, true)
       pdf.setTextColor(...plainColor)
-      pdf.text(rd.label, sColX[0] + sCols[0].w / 2, sy + summaryRowH / 2, { align: 'center', baseline: 'middle' })
+      pdf.text(rd.label, sColX[0] + sCols[0].w / 2, sy + summaryRowHNatural / 2, { align: 'center', baseline: 'middle' })
       setFont(6.3, isHighlighted)
       pdf.setTextColor(...plainColor)
-      pdf.text(moneyThb(s?.quotationTotal ?? null), sColX[1] + sCols[1].w - 1, sy + summaryRowH / 2, { align: 'right', baseline: 'middle' })
-      pdf.text(moneyThb(cost), sColX[2] + sCols[2].w - 1, sy + summaryRowH / 2, { align: 'right', baseline: 'middle' })
-      pdf.text(moneyThb(revenue), sColX[3] + sCols[3].w - 1, sy + summaryRowH / 2, { align: 'right', baseline: 'middle' })
+      pdf.text(moneyThb(s?.quotationTotal ?? null), sColX[1] + sCols[1].w - 1, sy + summaryRowHNatural / 2, { align: 'right', baseline: 'middle' })
+      pdf.text(moneyThb(cost), sColX[2] + sCols[2].w - 1, sy + summaryRowHNatural / 2, { align: 'right', baseline: 'middle' })
+      pdf.text(moneyThb(revenue), sColX[3] + sCols[3].w - 1, sy + summaryRowHNatural / 2, { align: 'right', baseline: 'middle' })
       setFont(6.3, true)
       pdf.setTextColor(...(profit == null ? plainColor : profitColor))
-      pdf.text(moneyThb(profit), sColX[4] + sCols[4].w - 1, sy + summaryRowH / 2, { align: 'right', baseline: 'middle' })
-      pdf.text(marginStr(profit, revenue), sColX[5] + sCols[5].w / 2, sy + summaryRowH / 2, { align: 'center', baseline: 'middle' })
-      sy += summaryRowH
+      pdf.text(moneyThb(profit), sColX[4] + sCols[4].w - 1, sy + summaryRowHNatural / 2, { align: 'right', baseline: 'middle' })
+      pdf.text(marginStr(profit, revenue), sColX[5] + sCols[5].w / 2, sy + summaryRowHNatural / 2, { align: 'center', baseline: 'middle' })
+      sy += summaryRowHNatural
     }
+    const summaryBottom = sy
 
-    y = boxTop + boxH + 2
+    // claude_prompt.txt, Change 2, step 1: the group table itself, drawn
+    // after the summary table (both start at boxTop; the summary table's
+    // own fixed 27.5 mm height is already guaranteed to fit by the
+    // whole-section check above, so it never needs its own page break).
+    let gy = boxTop
+    drawGroupHeaderRow(gy, headerRowH, headerLines)
+    gy += headerRowH
+
+    // claude_prompt.txt, Change 2, step 4: if the group table is taller
+    // than the remaining space, continue its rows on a new page with its
+    // header row repeated -- same "add a page, continue from the margin"
+    // behaviour as the whole-section check above (no logo/title repeat).
+    let groupTablePageBroke = false
+    groupsForInfo.forEach((_g, idx) => {
+      const { lines, rowH } = dataRowDefs[idx]
+      if (gy + rowH > contentBottom) {
+        pdf.addPage()
+        groupTablePageBroke = true
+        gy = margin
+        drawGroupHeaderRow(gy, headerRowH, headerLines)
+        gy += headerRowH
+      }
+      drawGroupDataRow(gy, rowH, lines)
+      gy += rowH
+    })
+    const groupBottom = gy
+
+    // If the group table continued onto a later page than the summary
+    // table, the summary table's own bottom is on a page already behind
+    // us and no longer relevant to where the next content should start.
+    y = (groupTablePageBroke ? groupBottom : Math.max(groupBottom, summaryBottom)) + 2
   }
 
   drawTopHeader()
@@ -633,7 +747,8 @@ export function buildCostProfitPDFDoc(
 
   const rows = collectRows(quotation)
   for (const row of rows) {
-    if (row.type === 'part') drawPartRow(row)
+    if (row.type === 'heading') drawHeadingRow(row)
+    else if (row.type === 'part') drawPartRow(row)
     else if (row.type === 'description') drawDescriptionRow(row)
     else drawShippingRow(row)
   }

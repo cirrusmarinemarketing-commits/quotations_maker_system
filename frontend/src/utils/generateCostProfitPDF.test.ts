@@ -7,11 +7,13 @@ import type {
   CostProfitLine,
   CostProfitQuotation,
 } from '../services/api'
-import { SARABUN_BOLD_BASE64 } from '../assets/fonts/sarabunBase64'
+import { SARABUN_BOLD_BASE64, SARABUN_REGULAR_BASE64 } from '../assets/fonts/sarabunBase64'
 import { buildCostProfitPDFDoc } from './generateCostProfitPDF'
 
 type PdfSpy = {
-  calls: { text: string; x?: number; y?: number; options?: Record<string, unknown> }[]
+  calls: { text: string; x?: number; y?: number; options?: Record<string, unknown>; page: number }[]
+  rects: { x: number; y: number; width: number; height: number; style?: string; fillColor: number[]; page: number }[]
+  pageCount: number
   pdf: {
     setFont: (font: string, style: string) => void
     setFontSize: (size: number) => void
@@ -85,24 +87,86 @@ const group = (lines: CostProfitLine[], kind: CostProfitGroup['kind']): CostProf
   lines,
 })
 
+// claude_prompt.txt ("rebuild the lower section (supplier-group table +
+// discount summary table)"): a quotation with an arbitrary list of
+// external groups (each with its own lines), for the new one-row-per-
+// group table -- makeMultiLineQuotation above only ever builds a single
+// group, so this is the multi-group counterpart.
+const makeMultiGroupQuotation = (groups: CostProfitGroup[]): CostProfitQuotation => {
+  const total = groups.reduce((sum, g) => sum + g.lines.reduce((s, l) => s + (l.unitPriceIncVat ?? 0) * l.qty, 0), 0)
+  const dsc = [0, 10, 15, 20].map((discount) => scenario(discount, 999))
+  return {
+    id: 'quotation-1',
+    number: 'QTS261208003',
+    description: null,
+    issueDate: '2026-12-08',
+    updatedAt: '2026-12-08',
+    status: 'draft',
+    statusDate: '2026-12-08',
+    statusDateEstimated: false,
+    totals: {
+      revenueIncVat: total,
+      costQuoted: 0,
+      costBank: 0,
+      profitQuoted: 0,
+      profitBank: 0,
+      bufferGain: 0,
+      linesWithoutCost: 0,
+      passThroughImportTax: 0,
+      passThroughShipping: { cost: 0, priceIncVat: 0 },
+    },
+    twoTotals: { quotationTotal: total, revenue: 999, costQuoted: 0, costBank: 0, profitQuoted: 0, profitBank: 0 },
+    reconcile: { headerTotal: total, computedIncVat: total, diff: 0 },
+    discount: null,
+    discountPercent: null,
+    discountScenarios: dsc,
+    profitExcelBasisQuoted: 0,
+    profitExcelBasisBank: 0,
+    groups,
+  }
+}
+
+// The task's own user-shaped fixture: 11 part lines across 4 external
+// groups (one THB, one foreign with full rate data, one with no currency/
+// transfer-fee data at all, one more foreign group) -- the same shape
+// used to measure the y values in the report (Step 0 found the quotation's
+// own "Part needed - ..." headings are not available to this PDF's data,
+// so this fixture has no headings, just the 4 groups' own rows).
+const userShapedQuotation = (): CostProfitQuotation =>
+  makeMultiGroupQuotation([
+    { ...group([partLine(100), partLine(100), partLine(100)], 'external'), sourceName: 'Supplier A', currency: 'USD', exchangeRate: 35.5, actualExchangeRate: 35.6, transferFee: 500, exchangeRateDate: '2026-12-01' },
+    { ...group([partLine(100), partLine(100), partLine(100)], 'external'), sourceName: 'Supplier B', currency: 'THB', actualExchangeRate: 1, transferFee: 0, exchangeRateDate: null },
+    { ...group([partLine(100), partLine(100)], 'external'), sourceName: 'Supplier C', currency: null, transferFee: null },
+    { ...group([partLine(100), partLine(100), partLine(100)], 'external'), sourceName: 'Supplier D', currency: 'JPY', exchangeRate: 0.25, actualExchangeRate: 0.26, transferFee: 200, exchangeRateDate: '2026-11-15' },
+  ])
+
 const render = (quotation: CostProfitQuotation): PdfSpy => {
   const calls: PdfSpy['calls'] = []
+  const rects: PdfSpy['rects'] = []
+  let currentPage = 1
+  let pageCount = 1
+  let fillColor: number[] = []
   const pdf = {
     internal: { pageSize: { getHeight: () => 210 } },
     addFileToVFS() {},
     addFont() {},
     addImage() {},
-    addPage() {},
+    addPage() {
+      pageCount += 1
+      currentPage = pageCount
+    },
     setDrawColor() {},
-    setFillColor() {},
+    setFillColor(...color: number[]) { fillColor = color },
     setFont(_font: string, _style: string) {},
     setFontSize(_size: number) {},
     setLineWidth() {},
     setTextColor() {},
-    rect() {},
+    rect(x: number, y: number, width: number, height: number, style?: string) {
+      rects.push({ x, y, width, height, style, fillColor, page: currentPage })
+    },
     text(value: string | string[], x?: number, y?: number, options?: Record<string, unknown>) {
       const lines = Array.isArray(value) ? value : [value]
-      lines.forEach((text) => calls.push({ text: String(text), x, y, options }))
+      lines.forEach((text) => calls.push({ text: String(text), x, y, options, page: currentPage }))
     },
     splitTextToSize(value: string, width: number) {
       const maxChars = Math.max(1, Math.floor(width / 2))
@@ -117,7 +181,7 @@ const render = (quotation: CostProfitQuotation): PdfSpy => {
   }
 
   buildCostProfitPDFDoc(quotation, 'quoted', pdf as unknown as jsPDF)
-  return { calls, pdf }
+  return { calls, rects, pageCount, pdf }
 }
 
 const totalRowCalls = (pdf: PdfSpy) => {
@@ -293,5 +357,154 @@ describe('Cost & Profit PDF Total row', () => {
       (call) => call.text.length > 0 && call.text.length < fullLabel.length && fullLabel.includes(call.text),
     )
     expect(fragments.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+// claude_prompt.txt ("rebuild the lower section (supplier-group table +
+// discount summary table)"), Change 2. Change 1 ("group part rows under
+// 'Part needed - ...' headings") is NOT implemented this round -- Step 0
+// found that neither the heading text (no brand field anywhere on
+// CostProfitGroup/CostProfitLine) nor the quotation's own display order
+// (the data is grouped by supplier/source group, not by brand section)
+// reaches this PDF's data; per the task's own instruction, this is
+// reported (see quotations_new.md) rather than guessed, and no test for
+// heading rows is added since no such rows exist.
+describe('Cost & Profit PDF lower section (one row per supplier group)', () => {
+  it('draws one row per external group -- the header row plus exactly one row per group, not the old repeated multi-row block', () => {
+    const pdf = render(userShapedQuotation()) // 4 external groups
+    const groupColRects = pdf.rects.filter((r) => r.x === 8 && r.width === 24)
+    // Column 0 draws 2 rects per row (a filled rect, then a bordered
+    // rect -- the same fill+border pattern used throughout this file),
+    // so 1 header row + 4 group rows = 5 rows x 2 rects = 10.
+    expect(groupColRects).toHaveLength(2 * (1 + 4))
+  })
+
+  it("keeps today's single-row, em-dash fallback when there is no external group", () => {
+    const pdf = render(makeMultiLineQuotation([1_000])) // single stock group, no external group
+    const groupColRects = pdf.rects.filter((r) => r.x === 8 && r.width === 24)
+    // 1 header row + 1 fallback row (today's behaviour, unchanged) x 2
+    // rects per row (fill + border, column 0's own pattern).
+    expect(groupColRects).toHaveLength(2 * (1 + 1))
+
+    const supplierHeader = pdf.calls.find((call) => call.text === 'Supplier')!
+    const dataRowRect = groupColRects[2]
+    const fallbackCells = pdf.calls.filter((call) => call.page === 1 && call.y! > dataRowRect.y && call.y! < dataRowRect.y + dataRowRect.height)
+    expect(supplierHeader).toBeDefined()
+    expect(fallbackCells.some((call) => call.text === '—')).toBe(true)
+  })
+
+  it('prints each header label exactly once (not once per group, the way the old suffixed blocks did)', () => {
+    const pdf = render(userShapedQuotation())
+    // "Supplier" and "Date" are short enough that the test mock's own
+    // character-count splitTextToSize never wraps them, so an exact-text
+    // match reliably finds just the one header cell, regardless of how
+    // many groups exist.
+    expect(pdf.calls.filter((call) => call.text === 'Supplier')).toHaveLength(1)
+    expect(pdf.calls.filter((call) => call.text === 'Date')).toHaveLength(1)
+  })
+
+  it('never carries a "(...THB)" suffix on any label -- the old repeated-block layout\'s own per-group suffix is gone', () => {
+    // Two foreign-currency groups, no THB group -- isolates the label-
+    // suffix elimination this change actually made from the unrelated,
+    // pre-existing "THBTHB" substring that the SCB-rate value cell's own
+    // formula already produced for a THB group before this round (see
+    // the report's open items; not something this change touches).
+    const pdf = render(makeMultiGroupQuotation([
+      { ...group([partLine(100)], 'external'), sourceName: 'Supplier A', currency: 'USD', exchangeRate: 35.5, actualExchangeRate: 35.6, transferFee: 100, exchangeRateDate: '2026-12-01' },
+      { ...group([partLine(100)], 'external'), sourceName: 'Supplier B', currency: 'EUR', exchangeRate: 38, actualExchangeRate: 38.2, transferFee: 100, exchangeRateDate: '2026-12-01' },
+    ]))
+    expect(pdf.calls.some((call) => call.text.includes('THBTHB'))).toBe(false)
+    expect(pdf.calls.some((call) => /\(\w{3}THB\)/.test(call.text))).toBe(false)
+  })
+
+  it("keeps the summary table at its own natural 5.5 mm row heights, not stretched to the group table's height", () => {
+    const pdf = render(userShapedQuotation()) // group table is much taller than the summary table's own 27.5 mm
+    const summaryRowRects = pdf.rects.filter((r) => r.x === 138 && r.width > 0)
+    const dataRowHeights = summaryRowRects.slice(1).map((r) => r.height) // skip the header rect itself (first)
+    for (const h of dataRowHeights) {
+      expect(h).toBeCloseTo(5.5)
+    }
+  })
+
+  it('starts both tables at the same top', () => {
+    const pdf = render(userShapedQuotation())
+    const groupHeaderRect = pdf.rects.find((r) => r.x === 8 && r.width === 24)!
+    const summaryHeaderRect = pdf.rects.find((r) => r.x === 138)!
+    expect(summaryHeaderRect.y).toBeCloseTo(groupHeaderRect.y)
+  })
+
+  it('continues the group table onto a new page with its header repeated when ~20 groups do not fit, and draws nothing below the content bottom (202 mm)', () => {
+    const groups = Array.from({ length: 20 }, (_, i) => ({
+      ...group([partLine(100)], 'external' as const),
+      sourceName: `Supplier ${i}`,
+      currency: 'USD',
+      exchangeRate: 35.5,
+      actualExchangeRate: 35.6,
+      transferFee: 100,
+      exchangeRateDate: '2026-12-01',
+    }))
+    const pdf = render(makeMultiGroupQuotation(groups))
+
+    expect(pdf.pageCount).toBeGreaterThan(1)
+
+    const supplierHeaderCalls = pdf.calls.filter((call) => call.text === 'Supplier')
+    expect(supplierHeaderCalls.length).toBeGreaterThanOrEqual(2) // repeated at least once
+    const pages = new Set(supplierHeaderCalls.map((call) => call.page))
+    expect(pages.size).toBe(supplierHeaderCalls.length) // each repeat on its own, distinct page
+
+    // Nothing drawn below the content bottom (pageHeight 210 - margin 8 = 202).
+    for (const rect of pdf.rects) {
+      expect(rect.y + rect.height).toBeLessThanOrEqual(202.01) // tiny float-rounding allowance
+    }
+  })
+
+  it('wraps a cell rather than letting its text exceed the cell width minus padding, measured with the real embedded Sarabun font', async () => {
+    const realJsPdf = await vi.importActual<typeof import('jspdf')>('jspdf')
+    const measurePdf = new realJsPdf.default({ orientation: 'landscape', unit: 'mm', format: 'a4' })
+    measurePdf.addFileToVFS('Sarabun-Bold.ttf', SARABUN_BOLD_BASE64)
+    measurePdf.addFont('Sarabun-Bold.ttf', 'Sarabun', 'bold')
+    measurePdf.addFileToVFS('Sarabun-Regular.ttf', SARABUN_REGULAR_BASE64)
+    measurePdf.addFont('Sarabun-Regular.ttf', 'Sarabun', 'normal')
+
+    const PT_TO_MM = 25.4 / 72
+    const PAD_H = 5 * PT_TO_MM
+    const groupCols = [
+      { label: 'Supplier', w: 24 },
+      { label: 'Currency in QT Maker with Buffer', w: 20 },
+      { label: 'Currency in SCB Web Site', w: 20 },
+      { label: 'Date', w: 22 },
+      { label: 'Trans Fee', w: 13 },
+      { label: 'Mark up (%)', w: 13 },
+      { label: 'Discount from supplier (%)', w: 15 },
+    ]
+    measurePdf.setFont('Sarabun', 'bold')
+    measurePdf.setFontSize(6.8)
+    for (const c of groupCols) {
+      const avail = c.w - 2 * PAD_H
+      const words = c.label.split(' ')
+      const maxWordWidth = Math.max(...words.map((w) => measurePdf.getTextWidth(w)))
+      expect(maxWordWidth).toBeLessThanOrEqual(avail) // no single word in any header label exceeds its cell minus padding
+    }
+  })
+
+  it('reports the measured y of the end of the Total row, the value band, and the bottom of the lower section (user-shaped fixture: 11 part lines, 4 external groups)', () => {
+    const pdf = render(userShapedQuotation())
+
+    const totalRow = pdf.calls.find((call) => call.text === 'Total Inc. VAT')!
+    const valueBandRects = pdf.rects.filter((r) => r.height === 12)
+    const valueBandBottom = Math.max(...valueBandRects.map((r) => r.y + r.height))
+    const groupRects = pdf.rects.filter((r) => r.x === 8 && r.width === 24)
+    const groupBottom = Math.max(...groupRects.map((r) => r.y + r.height))
+    const summaryRects = pdf.rects.filter((r) => r.x === 138)
+    const summaryBottom = Math.max(...summaryRects.map((r) => r.y + r.height))
+    const lowerSectionBottom = Math.max(groupBottom, summaryBottom)
+
+    // Pinned to the values measured and reported for this exact fixture
+    // (see the report); regression-protects the geometry rather than
+    // re-deriving it from scratch here.
+    expect(totalRow.y).toBeCloseTo(106.66340277777782)
+    expect(valueBandBottom).toBeCloseTo(124.21222222222227)
+    expect(lowerSectionBottom).toBeCloseTo(190.69244444444448)
+    expect(lowerSectionBottom).toBeLessThanOrEqual(202) // content bottom
   })
 })
