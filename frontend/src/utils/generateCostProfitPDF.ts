@@ -265,6 +265,35 @@ export function buildCostProfitPDFDoc(
     y += bandH
   }
 
+  // claude_prompt.txt ("value band, 'Cost' cell"): only the label changes
+  // ("Cost" -> "Cost Inc. Transfer Fee & Import Tax"); the value keeps
+  // showing the full cost (transfer fee + import tax included), unchanged.
+  // All 6 labels are static text, so whether this one wraps is fixed, not
+  // quotation-dependent -- measured once here (not assumed) with the real
+  // embedded Sarabun font at the cell's own fixed width, same font size (7,
+  // not bold) and column widths as before. It wraps to exactly 2 lines
+  // ("Cost Inc. Transfer Fee & Import" / "Tax"), so the band must grow by
+  // exactly one extra label line's height (lineHeightMm(7) ~= 3.21 mm) to
+  // fit it -- see the report for the resulting y-position/page-break
+  // impact on the lower section. Every other label stays a single line, so
+  // their own rendering (and the band's height, had this label not grown)
+  // is byte-for-byte unchanged: at growth 0 this loop's per-cell output is
+  // identical to the prior single-line-only code.
+  // Only the Cost label is new/long enough to need measuring -- the other
+  // 5 labels keep their exact original single-call `pdf.text(c.label, ...)`
+  // rendering below, untouched, so their output (and this band's height,
+  // had the Cost label not grown) is byte-for-byte identical to before this
+  // round. The Cost cell's own span is colEdges[6]..colEdges[8] (COLS[6]
+  // 'unit' + COLS[7] 'sell'), the same fixed width used for every other
+  // cell's i=3 span below.
+  const COST_LABEL = 'Cost Inc. Transfer Fee & Import Tax'
+  const VALUE_LABEL_SIZE = 7
+  const costCellW = colEdges[8] - colEdges[6]
+  setFont(VALUE_LABEL_SIZE, false)
+  const costLabelLines = pdf.splitTextToSize(COST_LABEL, Math.max(costCellW - 2 * PAD_H, 2))
+  const valueBandGrowth = costLabelLines.length > 1 ? (costLabelLines.length - 1) * lineHeightMm(VALUE_LABEL_SIZE) : 0
+  const VALUE_BAND_H = 12 + valueBandGrowth
+
   const drawValueBand = () => {
     const cost = basis === 'quoted' ? quotation.twoTotals.costQuoted : quotation.twoTotals.costBank
     const profit = basis === 'quoted' ? quotation.twoTotals.profitQuoted : quotation.twoTotals.profitBank
@@ -272,11 +301,11 @@ export function buildCostProfitPDFDoc(
       { label: 'Quotation total', value: moneyThb(quotation.twoTotals.quotationTotal) },
       { label: 'Discount', value: quotation.discount ? `−${moneyThb(quotation.discount.amountIncVat)}` : '—' },
       { label: 'Parts net sales Exc. VAT', value: moneyThb(quotation.twoTotals.revenue) },
-      { label: 'Cost', value: moneyThb(cost) },
+      { label: COST_LABEL, value: moneyThb(cost) },
       { label: 'Profit', value: moneyThb(profit), fill: profitFill(profit) },
       { label: 'Margin', value: marginStr(profit, quotation.twoTotals.revenue), fill: profitFill(profit) },
     ]
-    const bandH = 12
+    const bandH = VALUE_BAND_H
     for (let i = 0; i < 6; i++) {
       const x0 = colEdges[2 * i]
       const x1 = colEdges[2 * i + 2]
@@ -287,10 +316,16 @@ export function buildCostProfitPDFDoc(
       setBorder()
       pdf.rect(x0, y, w, bandH)
       const cx = x0 + w / 2
-      setFont(7, false)
-      pdf.text(c.label, cx, y + 4.5, { align: 'center' })
+      setFont(VALUE_LABEL_SIZE, false)
+      if (i === 3) {
+        costLabelLines.forEach((line: string, li: number) => {
+          pdf.text(line, cx, y + 4.5 + li * lineHeightMm(VALUE_LABEL_SIZE), { align: 'center' })
+        })
+      } else {
+        pdf.text(c.label, cx, y + 4.5, { align: 'center' })
+      }
       setFont(9.5, true)
-      pdf.text(c.value, cx, y + 9, { align: 'center' })
+      pdf.text(c.value, cx, y + 9 + valueBandGrowth, { align: 'center' })
     }
     y += bandH
   }
@@ -489,6 +524,36 @@ export function buildCostProfitPDFDoc(
     return roundMoney2(values.reduce((a, b) => a + b, 0))
   }
 
+  // claude_prompt.txt ("Total Cost Price THB column, Total row"): the Total
+  // row's own `costThbTotal` cell (col 5) must show only the sum of what the
+  // rows above it actually print in that same column -- NOT
+  // `quotation.twoTotals.cost*`, which also folds in the transfer fee and
+  // import tax (neither of which has its own printed row in this column:
+  // import-tax lines are skipped entirely by collectRows, and a shipping
+  // row's own col-5 value already has the transfer fee subtracted out --
+  // see drawShippingRow's `cost`). Mirrors rowContribution/sumColumn's own
+  // per-row-then-sum rounding for exactly the same reason: so the Total
+  // always equals the sum of the printed row amounts.
+  const costThbContribution = (row: PdfRow): number | null => {
+    if (row.type === 'part') {
+      const { line } = row
+      const v = line.unitCostThb != null ? line.unitCostThb * line.qty : costForBasis(line, basis)
+      return v != null ? roundMoney2(v) : null
+    }
+    if (row.type === 'shipping') {
+      const { line, group } = row
+      const costWithFee = costForBasis(line, basis)
+      const cost = costWithFee != null ? costWithFee - (group.transferFee ?? 0) : null
+      return cost != null ? roundMoney2(cost) : null
+    }
+    return null
+  }
+  const sumCostThbColumn = (rows: PdfRow[]): number | null => {
+    const values = rows.map(costThbContribution).filter((v): v is number => v != null)
+    if (values.length === 0) return null
+    return roundMoney2(values.reduce((a, b) => a + b, 0))
+  }
+
   const drawTotalRow = (quotation: CostProfitQuotation, rows: PdfRow[]) => {
     const partRows = rows.filter((r): r is Extract<PdfRow, { type: 'part' }> => r.type === 'part')
     const fcSum = singleCurrency != null
@@ -496,14 +561,12 @@ export function buildCostProfitPDFDoc(
         .filter((r) => (r.group?.currency ?? null) === singleCurrency)
         .reduce((s, r) => s + (lineFcValue(r.line, singleCurrency) ?? 0) * r.line.qty, 0)
       : null
-    const costTotal = basis === 'quoted' ? quotation.twoTotals.costQuoted : quotation.twoTotals.costBank
 
     const cells: Cell[] = [
       { col: 1, text: 'Total Inc. VAT', align: 'left', bold: true },
       { col: 2, text: fcText(fcSum, singleCurrency), align: 'right', bold: true, noWrap: true },
-      // { col: 3, text: moneyThb(costTotal), align: 'right', bold: true, noWrap: true },
       { col: 3, text: '', align: 'right', bold: true, noWrap: true },
-      { col: 5, text: moneyThb(costTotal), align: 'right', bold: true, noWrap: true },
+      { col: 5, text: moneyThb(sumCostThbColumn(rows)), align: 'right', bold: true, noWrap: true },
       { col: 7, text: moneyThb(sumColumn(rows, 'sell')), align: 'right', bold: true, noWrap: true },
       { col: 8, text: moneyThb(quotation.totals.passThroughImportTax), align: 'right', bold: true, noWrap: true },
       { col: 9, text: moneyThb(sumColumn(rows, 'd10')), align: 'right', bold: true, noWrap: true },
@@ -795,7 +858,7 @@ export function buildCostProfitPDFDoc(
   }
 
   y += 3
-  ensureSpace(12 + 3 + 45)
+  ensureSpace(VALUE_BAND_H + 3 + 45)
   drawValueBand()
   y += 3
   drawInfoAndSummary(quotation)

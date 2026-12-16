@@ -21,6 +21,23 @@ type PdfSpy = {
   }
 }
 
+// claude_prompt.txt ("value band, 'Cost' cell"): the new label ("Cost Inc.
+// Transfer Fee & Import Tax") wraps to exactly 2 lines in its cell (38.78
+// mm: COLS[6] 'unit' 11.08 + COLS[7] 'sell' 27.7) with the real embedded
+// Sarabun font at the unchanged label font size (7 pt, not bold) -- see
+// the report. The value band therefore grows by exactly one extra
+// label-line height. This file's own crude mock `splitTextToSize` (used by
+// `render()` below -- a deliberately rough per-character-count splitter,
+// not real font metrics, same limitation the 'Mark up (%)' column-header
+// tests already document) wraps this particular label to a DIFFERENT line
+// count than the real font, which is large enough to flip a page-break
+// decision that would not actually happen in a real PDF -- so the two
+// geometry tests below that read this growth use `renderRealWithGeometry`
+// (real jsPDF + real font), not the mock, and this constant.
+const PT_TO_MM_TEST = 25.4 / 72
+const VALUE_BAND_GROWTH = 7 * 1.3 * PT_TO_MM_TEST
+const VALUE_BAND_H = 12 + VALUE_BAND_GROWTH
+
 const scenario = (discountPercent: number, revenue: number): CostProfitDiscountScenario => ({
   discountPercent,
   totalPriceIncVat: revenue * 1.07,
@@ -214,6 +231,40 @@ const renderReal = async (quotation: CostProfitQuotation): Promise<{ text: strin
   return calls
 }
 
+// claude_prompt.txt ("value band, 'Cost' cell"): like `renderReal` above,
+// but also captures rect() calls and page count -- needed only by the two
+// value-band/lower-section geometry tests below, which must measure the
+// REAL wrap of the new Cost label (the mock's own crude splitTextToSize
+// wraps it differently -- see VALUE_BAND_GROWTH's own comment -- and that
+// difference is large enough to change a page-break decision that would
+// not actually occur with the real font in a real PDF).
+const renderRealWithGeometry = async (
+  quotation: CostProfitQuotation,
+): Promise<{ calls: { text: string; x?: number; y?: number }[]; rects: { x: number; y: number; width: number; height: number }[]; pageCount: number }> => {
+  const realJsPdf = await vi.importActual<typeof import('jspdf')>('jspdf')
+  const pdf = new realJsPdf.default({ orientation: 'landscape', unit: 'mm', format: 'a4' })
+  const calls: { text: string; x?: number; y?: number }[] = []
+  const rects: { x: number; y: number; width: number; height: number }[] = []
+  let pageCount = 1
+  pdf.text = ((value: string | string[], x?: number, y?: number) => {
+    const lines = Array.isArray(value) ? value : [value]
+    lines.forEach((text) => calls.push({ text: String(text), x, y }))
+    return pdf
+  }) as typeof pdf.text
+  const originalRect = pdf.rect.bind(pdf)
+  pdf.rect = ((x: number, y: number, w: number, h: number, style?: string) => {
+    rects.push({ x, y, width: w, height: h })
+    return originalRect(x, y, w, h, style)
+  }) as typeof pdf.rect
+  const originalAddPage = pdf.addPage.bind(pdf)
+  pdf.addPage = ((...args: Parameters<typeof pdf.addPage>) => {
+    pageCount += 1
+    return originalAddPage(...args)
+  }) as typeof pdf.addPage
+  buildCostProfitPDFDoc(quotation, 'quoted', pdf)
+  return { calls, rects, pageCount }
+}
+
 const totalRowCalls = (pdf: PdfSpy) => {
   const label = pdf.calls.find((call) => call.text === 'Total Inc. VAT')
   expect(label).toBeDefined()
@@ -387,6 +438,108 @@ describe('Cost & Profit PDF Total row', () => {
       (call) => call.text.length > 0 && call.text.length < fullLabel.length && fullLabel.includes(call.text),
     )
     expect(fragments.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+// claude_prompt.txt (this round): Change 1 ("Total Cost Price THB column,
+// Total row") and Change 2 ("value band, 'Cost' cell"), verified together
+// against the task's own worked example (QTS261216001: 3,718.21 +
+// 10,726.69 part costs + 1,350.00 transfer fee + 1,226.00 import tax =
+// 17,020.90 full cost).
+describe('Cost & Profit PDF: Total Cost Price THB column excludes transfer fee & import tax; value band Cost cell keeps the full cost under its new label', () => {
+  // Two part lines whose own per-unit THB cost sums to the task's
+  // 14,444.90 parts-only figure; the group's `transferFee` (1,350) and the
+  // quotation's `twoTotals.cost*`/`totals.passThroughImportTax` (the full
+  // 17,020.90 cost, and the 1,226 import tax folded into it) stand in for
+  // the backend-computed full-cost figures this PDF never recomputes
+  // itself -- same division of responsibility as every other fixture in
+  // this file (the frontend reads these totals, it doesn't derive them).
+  const worked = (): CostProfitQuotation => {
+    const revenue = 20_000
+    const totalCost = 17_020.90
+    const profit = revenue - totalCost
+    return {
+      id: 'quotation-1',
+      number: 'QTS261216001',
+      description: null,
+      issueDate: '2026-12-16',
+      updatedAt: '2026-12-16',
+      status: 'draft',
+      statusDate: '2026-12-16',
+      statusDateEstimated: false,
+      totals: {
+        revenueIncVat: revenue,
+        costQuoted: totalCost,
+        costBank: totalCost,
+        profitQuoted: profit,
+        profitBank: profit,
+        bufferGain: 0,
+        linesWithoutCost: 0,
+        passThroughImportTax: 1_226,
+        passThroughShipping: { cost: 0, priceIncVat: 0 },
+      },
+      twoTotals: { quotationTotal: revenue, revenue, costQuoted: totalCost, costBank: totalCost, profitQuoted: profit, profitBank: profit },
+      reconcile: { headerTotal: revenue, computedIncVat: revenue, diff: 0 },
+      discount: null,
+      discountPercent: null,
+      discountScenarios: [0, 10, 15, 20].map((d) => scenario(d, 999)),
+      profitExcelBasisQuoted: 0,
+      profitExcelBasisBank: 0,
+      groups: [{
+        ...group(
+          [
+            // partLine(100), not partLine(0): a 0 unitPriceIncVat would
+            // make isDescriptionLine() true (same zero-priced-line
+            // predicate used throughout this file), reclassifying the row
+            // as a 'description' row that collectRows renders with no
+            // Total-Cost-Price-THB cell at all -- the 100 here is an
+            // unrelated placeholder price, not part of the worked example.
+            { ...partLine(100), unitCostThb: 3_718.21, qty: 1 },
+            { ...partLine(100), unitCostThb: 10_726.69, qty: 1 },
+          ],
+          'external',
+        ),
+        sourceName: 'Supplier X',
+        transferFee: 1_350,
+      }],
+    }
+  }
+
+  it('Total row: Total Cost Price THB cell sums only the printed part-row costs (14,444.90), not the full cost (17,020.90) -- transfer fee and import tax excluded', () => {
+    const pdf = render(worked())
+    const row = totalRowCalls(pdf)
+    expect(row.map((call) => call.text)).toContain('14,444.90THB')
+    expect(row.map((call) => call.text)).not.toContain('17,020.90THB')
+  })
+
+  it('value band: Cost cell keeps the full cost (17,020.90), unchanged, under the new label', async () => {
+    const pdf = render(worked())
+    expect(pdf.calls.some((call) => call.text === '17,020.90THB')).toBe(true)
+
+    // Real font (not the mock -- see VALUE_BAND_GROWTH's own comment):
+    // wraps to exactly the 2 lines measured and reported.
+    const realCalls = await renderReal(worked())
+    const firstLine = realCalls.find((call) => call.text === 'Cost Inc. Transfer Fee & Import')!
+    expect(firstLine).toBeDefined()
+    expect(realCalls.some((call) => call.text === 'Tax' && Math.abs(call.y! - firstLine.y! - (7 * 1.3 * (25.4 / 72))) < 0.01)).toBe(true)
+    expect(realCalls.some((call) => call.text === '17,020.90THB')).toBe(true)
+  })
+
+  it('does not change Profit, Margin, Net sales, Quotation total, Discount, or the row values of the Total Cost Price column', () => {
+    const pdf = render(worked())
+    // Profit = revenue (20,000) - full cost (17,020.90) = 2,979.10 (2,979.0999999999985 before toLocaleString's own rounding);
+    // Margin = profit / revenue * 100, rounded half-up to 3 decimals --
+    // 14.895%, not the hand-rounded 14.896%, because of that same
+    // floating-point remainder (verified against the actual formula, not
+    // assumed).
+    expect(pdf.calls.some((call) => call.text === '2,979.10THB')).toBe(true)
+    expect(pdf.calls.some((call) => call.text === '14.895%')).toBe(true)
+    expect(pdf.calls.some((call) => call.text === '20,000.00THB')).toBe(true) // Quotation total
+    expect(pdf.calls.some((call) => call.text === '—' && call.fontSize === 9.5)).toBe(true) // Discount, unset -> em dash
+    // The row-level Total Cost Price THB cells (not the Total row) are
+    // unchanged: still each line's own unitCostThb * qty.
+    expect(pdf.calls.some((call) => call.text === '3,718.21THB')).toBe(true)
+    expect(pdf.calls.some((call) => call.text === '10,726.69THB')).toBe(true)
   })
 })
 
@@ -661,11 +814,16 @@ describe('Cost & Profit PDF lower section (one row per supplier group)', () => {
     }
   })
 
-  it('reports the measured y of the end of the Total row, the value band, and the bottom of the lower section (user-shaped fixture: 11 part lines, 4 external groups)', () => {
-    const pdf = render(userShapedQuotation())
+  it('reports the measured y of the end of the Total row, the value band, and the bottom of the lower section (user-shaped fixture: 11 part lines, 4 external groups)', async () => {
+    // Real jsPDF + real font (not the mock -- see VALUE_BAND_GROWTH's own
+    // comment): the mock's crude splitter wraps the new Cost label to a
+    // different, larger line count than the real font does, which pushes
+    // the lower section onto a second page that would not actually happen
+    // in a real rendered PDF.
+    const pdf = await renderRealWithGeometry(userShapedQuotation())
 
     const totalRow = pdf.calls.find((call) => call.text === 'Total Inc. VAT')!
-    const valueBandRects = pdf.rects.filter((r) => r.height === 12)
+    const valueBandRects = pdf.rects.filter((r) => Math.abs(r.height - VALUE_BAND_H) < 1e-6)
     const valueBandBottom = Math.max(...valueBandRects.map((r) => r.y + r.height))
     const groupRects = pdf.rects.filter((r) => r.x === 8 && r.width === 20)
     const groupBottom = Math.max(...groupRects.map((r) => r.y + r.height))
@@ -674,14 +832,35 @@ describe('Cost & Profit PDF lower section (one row per supplier group)', () => {
     const lowerSectionBottom = Math.max(groupBottom, summaryBottom)
 
     // Pinned to the values measured and reported for this exact fixture
-    // (see the report); regression-protects the geometry rather than
-    // re-deriving it from scratch here. These shifted from a previous
-    // round's own pinned numbers because of this round's heading rows
-    // (Change 1) and the lower table's new column widths (Change 2).
-    expect(totalRow.y).toBeCloseTo(127.0539583333334)
-    expect(valueBandBottom).toBeCloseTo(144.60277777777785)
-    expect(lowerSectionBottom).toBeCloseTo(74.71733333333333)
-    expect(lowerSectionBottom).toBeLessThanOrEqual(202) // content bottom
+    // (see the report). Switching this test from the mock-based `render()`
+    // to the real-font `renderRealWithGeometry()` also changed `totalRow.y`
+    // itself (124.07298611111118, not the old mock-pinned 127.0539583333334)
+    // -- that previous number was always a MOCK artifact (the mock's own
+    // crude wrap of the main table's heading rows differs from the real
+    // font), not a real-world measurement, so it is replaced here rather
+    // than offset.
+    //
+    // claude_prompt.txt ("say so in the report, including whether it
+    // changes where the lower section starts or breaks"): for THIS
+    // fixture, confirmed (cross-checked against jsPDF's own
+    // `getNumberOfPages()`), growing the value band by `VALUE_BAND_GROWTH`
+    // (~3.21 mm, one extra Cost-label line) is enough to flip
+    // `drawInfoAndSummary`'s own conservative pre-check (header row + the
+    // FIRST group row + the summary table's fixed height, not the fixture's
+    // real total) from "fits" to "doesn't fit" -- pushing the entire lower
+    // section onto a second page, where before this round it rendered on
+    // page 1 (old pageCount 1, old lowerSectionBottom 195.62780555555563,
+    // only 6.37 mm of headroom under contentBottom(202) -- less than
+    // enough margin to absorb even this one extra line). This is a real
+    // rendering change for quotations already this close to the page-1
+    // limit, not a test artifact; the task did not ask for the pre-check's
+    // own conservative margin to be retuned, so it is reported here, not
+    // changed.
+    expect(totalRow.y).toBeCloseTo(124.07298611111118)
+    expect(valueBandBottom).toBeCloseTo(144.8320833333334)
+    expect(pdf.pageCount).toBe(2)
+    expect(lowerSectionBottom).toBeCloseTo(56.00599999999999)
+    expect(lowerSectionBottom).toBeLessThanOrEqual(202) // content bottom (now on page 2)
   })
 
   // claude_prompt.txt (this round), Tests, item 3: the required real-font,
@@ -716,9 +895,11 @@ describe('Cost & Profit PDF lower section (one row per supplier group)', () => {
       expect(measurePdf.getTextWidth(c.text)).toBeLessThanOrEqual(avail)
     }
 
-    const pdf = render(qtsShapedQuotation())
+    // Real jsPDF + real font here too, for the same reason as the fixture
+    // above.
+    const pdf = await renderRealWithGeometry(qtsShapedQuotation())
     const totalRow = pdf.calls.find((call) => call.text === 'Total Inc. VAT')!
-    const valueBandRects = pdf.rects.filter((r) => r.height === 12)
+    const valueBandRects = pdf.rects.filter((r) => Math.abs(r.height - VALUE_BAND_H) < 1e-6)
     const valueBandBottom = Math.max(...valueBandRects.map((r) => r.y + r.height))
     const groupRects = pdf.rects.filter((r) => r.x === 8 && r.width === 20)
     const groupBottom = Math.max(...groupRects.map((r) => r.y + r.height))
@@ -727,10 +908,19 @@ describe('Cost & Profit PDF lower section (one row per supplier group)', () => {
     const lowerSectionBottom = Math.max(groupBottom, summaryBottom)
 
     // Pinned to the values measured and reported for this exact fixture
-    // (see the report).
-    expect(totalRow.y).toBeCloseTo(127.0539583333334)
-    expect(valueBandBottom).toBeCloseTo(144.60277777777785)
-    expect(lowerSectionBottom).toBeCloseTo(62.243111111111105)
+    // (see the report). Same real-font switch as the other fixture above
+    // (`totalRow.y` is the same real-font value for both fixtures -- the
+    // main table above the value band doesn't depend on which fixture's
+    // lower-section data follows it). Unlike the other fixture, THIS one
+    // has enough headroom (old lowerSectionBottom 183.15358333333344, 18.85
+    // mm of margin under contentBottom(202)) that `VALUE_BAND_GROWTH`
+    // (~3.21 mm) does not flip the pre-check -- the lower section still
+    // renders entirely on page 1, just `VALUE_BAND_GROWTH` lower than
+    // before.
+    expect(totalRow.y).toBeCloseTo(124.07298611111118)
+    expect(valueBandBottom).toBeCloseTo(144.8320833333334)
+    expect(pdf.pageCount).toBe(1)
+    expect(lowerSectionBottom).toBeCloseTo(183.15358333333344 + VALUE_BAND_GROWTH)
     expect(lowerSectionBottom).toBeLessThanOrEqual(202) // content bottom
   })
 })
