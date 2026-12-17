@@ -10,6 +10,7 @@ function baseGroup(overrides: Partial<ExternalGroup> = {}): ExternalGroup {
     id: 'g1',
     sourceType: 'import',
     sourceName: 'Supplier',
+    supplierId: null,
     brand: '',
     country: '',
     parts: [],

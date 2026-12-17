@@ -40,6 +40,15 @@ export type ExternalGroup = {
   id: string
   sourceType: SourceType
   sourceName: string
+  // claude_prompt.txt ("CHANGE 1: Link the supplier of an external group
+  // to procurement.suppliers by id"), item 5: the group's linked
+  // supplier, or null when it has none (every group created before this
+  // round, and any group whose backfill found no one-to-one match, stays
+  // null indefinitely -- not a transitional state). The backend is the
+  // only thing that ever sets this from a real validated supplier (see
+  // ExternalPartForm.tsx); the frontend only ever reads it back or passes
+  // through whatever the user picked.
+  supplierId: string | null
   brand: string
   country: string
   parts: ExternalPart[]

@@ -33,6 +33,7 @@ import {
 import QuotationView from './pages/QuotationView'
 import QuotationList from './pages/QuotationList'
 import LoginScreen from './pages/LoginScreen'
+import { formatMoneyDisplay, formatQtyDisplay } from './utils/money'
 import { api, bootstrapSsoAuth, clearSession, EMS_FRONTEND_URL, logoutSso, setUnauthorizedHandler, type Company } from './services/api'
 import {
   CTL_CONFIG,
@@ -480,6 +481,7 @@ function App() {
             id: group.id,
             sourceType: group.source_type,
             sourceName: group.source_name,
+            supplierId: group.supplier_id ?? null,
             brand: group.brand || '',
             country: group.country || '',
             currency: group.currency || 'THB',
@@ -1758,7 +1760,7 @@ function App() {
                           )}
 
                           <td className="number">
-                            ฿ {lineTotal.toFixed(2)}
+                            ฿ {formatMoneyDisplay(lineTotal)}
                           </td>
 
                           <td>
@@ -1783,7 +1785,7 @@ function App() {
                         <tr key="import-tax" className="row-auto">
                           <td colSpan={api.mode === 'ems' ? 4 : 5}>Import Tax</td>
                           <td className="number">
-                            ฿ {row.amount.toFixed(2)}
+                            ฿ {formatMoneyDisplay(row.amount)}
                           </td>
                           <td />
                         </tr>
@@ -1874,7 +1876,7 @@ function App() {
                             </div>
 
                             <div className="external-part-qty">
-                              {part.quotationQty}
+                              {formatQtyDisplay(part.quotationQty)}
                             </div>
 
                             <div className="external-part-unit">
@@ -1882,14 +1884,14 @@ function App() {
                             </div>
 
                             <div className="external-part-price">
-                              ฿ {part.unitPrice.toFixed(2)}
+                              ฿ {formatMoneyDisplay(part.unitPrice)}
                             </div>
 
                             <div className="external-part-total">
                               ฿{' '}
-                              {(
+                              {formatMoneyDisplay(
                                 part.quotationQty * part.unitPrice
-                              ).toFixed(2)}
+                              )}
                             </div>
 
                             <div className="external-part-actions">
@@ -1917,7 +1919,7 @@ function App() {
 
                             <strong>
                               ฿{' '}
-                              {customerShippingForQuotation(group, shippingRule).toFixed(2)}
+                              {formatMoneyDisplay(customerShippingForQuotation(group, shippingRule))}
                             </strong>
                           </div>
                         )}
@@ -1939,21 +1941,21 @@ function App() {
             <span>
               <span className="totals-label">Parts</span>
               <span className="totals-figure">
-                ฿ {partsSubtotal.toFixed(2)}
+                ฿ {formatMoneyDisplay(partsSubtotal)}
               </span>
             </span>
 
             <span>
               <span className="totals-label">Shipping</span>
               <span className="totals-figure">
-                ฿ {shippingTotal.toFixed(2)}
+                ฿ {formatMoneyDisplay(shippingTotal)}
               </span>
             </span>
 
             <span>
               <span className="totals-label">Import tax</span>
               <span className="totals-figure">
-                ฿ {importTaxTotal.toFixed(2)}
+                ฿ {formatMoneyDisplay(importTaxTotal)}
               </span>
             </span>
 
@@ -1962,7 +1964,7 @@ function App() {
             <span>
               <span className="totals-label">Items total</span>
               <span className="totals-figure grand">
-                ฿ {(totalDue - ctlTotal).toFixed(2)}
+                ฿ {formatMoneyDisplay(totalDue - ctlTotal)}
               </span>
             </span>
           </div>
@@ -2379,7 +2381,7 @@ function App() {
 
             <div className="summary-row">
               <span>Parts subtotal</span>
-              <strong>฿ {partsSubtotal.toFixed(2)}</strong>
+              <strong>฿ {formatMoneyDisplay(partsSubtotal)}</strong>
             </div>
 
             <div className="summary-row">
@@ -2409,40 +2411,40 @@ function App() {
             <div className="summary-row">
               <span>Discount Amount</span>
               <strong className="discount-value">
-                -฿ {discountAmount.toFixed(2)}
+                -฿ {formatMoneyDisplay(discountAmount)}
               </strong>
             </div>
 
             <div className="summary-row">
               <span>Shipping</span>
-              <strong>฿ {shippingTotal.toFixed(2)}</strong>
+              <strong>฿ {formatMoneyDisplay(shippingTotal)}</strong>
             </div>
 
             <div className="summary-row">
               <span>Estimated Import Tax</span>
-              <strong>฿ {importTaxTotal.toFixed(2)}</strong>
+              <strong>฿ {formatMoneyDisplay(importTaxTotal)}</strong>
             </div>
 
             <div className="summary-row">
               <span>CTL Cost</span>
-              <strong>฿ {ctlTotal.toFixed(2)}</strong>
+              <strong>฿ {formatMoneyDisplay(ctlTotal)}</strong>
             </div>
 
             <div className="summary-row qt-summary-tax-start">
               <span>Total Exc. VAT</span>
-              <strong>฿ {totalExcVat.toFixed(2)}</strong>
+              <strong>฿ {formatMoneyDisplay(totalExcVat)}</strong>
             </div>
 
             <div className="summary-row">
               <span>VAT 7%</span>
-              <strong>฿ {vat.toFixed(2)}</strong>
+              <strong>฿ {formatMoneyDisplay(vat)}</strong>
             </div>
 
             <div className="summary-divider" />
 
             <div className="summary-row grand-total">
               <span>Total Due</span>
-              <strong>฿ {totalDue.toFixed(2)}</strong>
+              <strong>฿ {formatMoneyDisplay(totalDue)}</strong>
             </div>
           </section>
 

@@ -12,6 +12,7 @@ import {
 } from './quotationRows'
 import { calculateEstimatedDelivery } from '../utils/estimatedDelivery'
 import { api } from '../services/api'
+import { formatQtyDisplay } from './money'
 
 import {
 	PDF_LAYOUT,
@@ -87,6 +88,14 @@ const formatMoney = (value: number) =>
 		minimumFractionDigits: 2,
 		maximumFractionDigits: 2,
 	})
+
+// claude_prompt.txt ("CHANGE 2: Thousands separators"): formatMoney above
+// already has commas (toLocaleString does that on its own) -- the only
+// number in this file's item tables that was missing them is the Qty
+// column, which used a bare `String(qty)` with no formatting at all.
+// formatQtyDisplay (./money.ts) is the shared helper for that, reused
+// here rather than duplicated.
+const formatQty = formatQtyDisplay
 
 const formatDate = (value: string) => {
 	if (!value) return '-'
@@ -653,7 +662,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 				)
 
 				drawCenteredText(
-					String(qty),
+					formatQty(qty),
 					xQty + qtyWidth / 2,
 					rowY,
 					rowHeight,

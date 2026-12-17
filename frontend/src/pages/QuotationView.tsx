@@ -6,7 +6,7 @@ import {
   VAT_RATE,
   type CurrencyCode,
 } from '../utils/externalPartsAllocation'
-import { roundMoney } from '../utils/money'
+import { roundMoney, formatQtyDisplay } from '../utils/money'
 import './QuotationView.css'
 
 type Quotation = {
@@ -587,7 +587,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
                             )}
                           </div>
                         </td>
-                        <td>{Number(line.quantity)}</td>
+                        <td>{formatQtyDisplay(Number(line.quantity))}</td>
                         <td>{line.unit || '—'}</td>
                         <td className="num">{money(line.unit_price)}</td>
                         <td className="num">{money(line.total)}</td>
@@ -655,7 +655,7 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
                               <td>
                                 <strong>{part.part_name}</strong>
                               </td>
-                              <td>{Number(part.qty)}</td>
+                              <td>{formatQtyDisplay(Number(part.qty))}</td>
                               <td>{part.unit}</td>
                               <td className="num">{money(part.unit_price)}</td>
                               <td className="num">

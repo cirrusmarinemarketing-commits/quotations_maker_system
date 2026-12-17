@@ -28,6 +28,7 @@ const makeGroup = (
   id: 'group',
   sourceType: 'import',
   sourceName: 'Supplier',
+  supplierId: null,
   brand: '',
   country: '',
   parts,

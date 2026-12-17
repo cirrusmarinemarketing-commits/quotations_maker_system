@@ -33,6 +33,13 @@ type Unit = {
   isActive: boolean
   createdAt: string
 }
+// claude_prompt.txt ("CHANGE 1"), item 5: id/name is all this form needs
+// from the picker (abbreviation is in the lookup response too, but this
+// form has never shown it for sourceName and has no reason to start).
+type SupplierOption = {
+  id: string
+  name: string
+}
 type Props = {
   open: boolean
   onClose: () => void
@@ -378,6 +385,14 @@ export default function ExternalPartForm({
 }: Props) {
   const [sourceType, setSourceType] = useState<SourceType>('import')
   const [sourceName, setSourceName] = useState('')
+  // claude_prompt.txt ("CHANGE 1"), item 5: the picked supplier, or null.
+  // `sourceName` above is kept (not removed) purely to carry forward an
+  // existing, pre-this-round group's stored text when the user never
+  // picks a supplier for it (item 4) -- it is no longer user-editable
+  // text anywhere in this form.
+  const [supplierId, setSupplierId] = useState<string | null>(null)
+  const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
+  const [suppliersLoading, setSuppliersLoading] = useState(false)
   const [country, setCountry] = useState('')
   const [parts, setParts] = useState<ExternalPart[]>([])
   const [shippingCost, setShippingCost] = useState(0) // THB, before VAT
@@ -437,6 +452,24 @@ export default function ExternalPartForm({
     }
     loadUnits()
   }, [open])
+  // claude_prompt.txt ("CHANGE 1"), item 5: same load-on-open pattern as
+  // units above.
+  useEffect(() => {
+    if (!open) return
+    const loadSuppliers = async () => {
+      try {
+        setSuppliersLoading(true)
+        const result = await api.listSuppliers()
+        setSuppliers(Array.isArray(result?.data) ? result.data : [])
+      } catch (error) {
+        console.error('Failed to load suppliers:', error)
+        setSuppliers([])
+      } finally {
+        setSuppliersLoading(false)
+      }
+    }
+    loadSuppliers()
+  }, [open])
   useEffect(() => {
     if (!open) return
     setTouchedFields(new Set())
@@ -450,6 +483,7 @@ export default function ExternalPartForm({
       setBufferPercent(loadedBuffer)
       setSourceType(initialGroup.sourceType)
       setSourceName(initialGroup.sourceName)
+      setSupplierId(initialGroup.supplierId ?? null)
       setBrand(initialGroup.brand ?? '')
       setCountry(initialGroup.country)
       setParts(initialGroup.parts)
@@ -489,6 +523,7 @@ export default function ExternalPartForm({
       setBufferPercent(DEFAULT_CURRENCY_BUFFER)
       setSourceType('import')
       setSourceName('')
+      setSupplierId(null)
       setBrand('')
       setCountry('')
       setParts([])
@@ -622,6 +657,7 @@ export default function ExternalPartForm({
         id: '',
         sourceType,
         sourceName,
+        supplierId,
         brand,
         country,
         parts,
@@ -644,6 +680,7 @@ export default function ExternalPartForm({
     [
       sourceType,
       sourceName,
+      supplierId,
       brand,
       country,
       parts,
@@ -819,6 +856,7 @@ export default function ExternalPartForm({
   const resetForm = useCallback(() => {
     setSourceType('import')
     setSourceName('')
+    setSupplierId(null)
     setBrand('')
     setCountry('')
     setParts([])
@@ -841,7 +879,12 @@ export default function ExternalPartForm({
     setSubmitAttempted(false)
     setBufferPercent(DEFAULT_CURRENCY_BUFFER)
   }, [])
-  const sourceNameValid = sourceName.trim().length > 0
+  // claude_prompt.txt ("CHANGE 1"), item 4: a supplier is required for a
+  // brand-new group (no initialGroup); an EXISTING group may be saved
+  // with no supplier picked, keeping whatever it already has (including
+  // staying NULL) -- there is no free-text fallback any more, so "valid"
+  // can no longer mean "sourceName is non-empty."
+  const supplierValid = !!supplierId || !!initialGroup
   const hasParts = parts.length > 0
   const rateValid = currency === 'THB' || (exchangeRate !== null && exchangeRate > 0)
   const partsValid = parts.every(
@@ -852,7 +895,7 @@ export default function ExternalPartForm({
       part.unit.trim().length > 0
   )
   const canSubmit =
-    sourceNameValid &&
+    supplierValid &&
     hasParts &&
     partsValid &&
     rateValid &&
@@ -860,7 +903,7 @@ export default function ExternalPartForm({
   const missingSummary = useMemo(() => {
     if (canSubmit) return null
     const issues: string[] = []
-    if (!sourceNameValid) issues.push('Supplier / Source')
+    if (!supplierValid) issues.push('Supplier')
     if (!hasParts) {
       issues.push('at least one part')
     } else if (!partsValid) {
@@ -876,7 +919,7 @@ export default function ExternalPartForm({
     return issues.length > 0 ? `Missing: ${issues.join(', ')}` : null
   }, [
     canSubmit,
-    sourceNameValid,
+    supplierValid,
     hasParts,
     partsValid,
     rateValid,
@@ -916,10 +959,22 @@ export default function ExternalPartForm({
       }
     })
 
+    // claude_prompt.txt ("CHANGE 1"), item 3: the backend is the actual
+    // authority on source_name whenever supplierId is sent (it snapshots
+    // the supplier's own current name server-side) -- this is only a
+    // best-effort cosmetic value so the UI doesn't show stale/blank text
+    // between submit and the next reload. When no supplier is picked,
+    // the existing group's own stored sourceName is sent unchanged (item
+    // 4: "its stored source_name is kept as is").
+    const resolvedSourceName = supplierId
+      ? suppliers.find((s) => s.id === supplierId)?.name ?? sourceName.trim()
+      : sourceName.trim()
+
     const group: ExternalGroup = {
       id: initialGroup?.id ?? createId(),
       sourceType,
-      sourceName: sourceName.trim(),
+      sourceName: resolvedSourceName,
+      supplierId,
       brand: brand.trim(),
       country: country.trim(),
       parts: normalizedParts,
@@ -1234,14 +1289,50 @@ export default function ExternalPartForm({
                   </select>
                 </div>
                 <div style={fieldStyle}>
-                  <label style={labelStyle}>Supplier / Source *</label>
-                  <input
-                    type="text"
-                    value={sourceName}
-                    onChange={(e) => setSourceName(e.target.value)}
-                    placeholder="Supplier or source name"
-                    style={inputStyle}
-                  />
+                  <label style={labelStyle}>Supplier *</label>
+                  {/* claude_prompt.txt ("CHANGE 1"), item 5: "replace the
+                      free-text supplier input with a selection from the
+                      existing suppliers list... The user can only pick
+                      an existing supplier; there is no free typing and no
+                      'add new' option." The placeholder option is only a
+                      valid, submittable choice (not `disabled`) when
+                      editing an existing group -- that is item 4's
+                      "updating a NULL-supplier_id group with no
+                      supplierId must still work", shown here as the
+                      group's own stored source_name so the user sees what
+                      it currently is. For a brand-new group the same
+                      placeholder is disabled, forcing a real pick,
+                      matching "creating a new group requires a
+                      supplierId." */}
+                  <select
+                    value={supplierId ?? ''}
+                    onChange={(e) => setSupplierId(e.target.value || null)}
+                    style={selectStyle}
+                    disabled={suppliersLoading}
+                  >
+                    <option value="" disabled={!initialGroup}>
+                      {suppliersLoading
+                        ? 'Loading suppliers…'
+                        : !initialGroup
+                          ? '-- Select supplier --'
+                          : sourceName.trim()
+                            ? `${sourceName.trim()} (unlinked -- choose a supplier to link)`
+                            : '-- Select supplier --'}
+                    </option>
+                    {/* A linked supplier that is no longer active (so it
+                        no longer appears in the lookup's own list) must
+                        still render as the selected value -- added as an
+                        extra option, not a new filter on the lookup
+                        itself. */}
+                    {supplierId && !suppliers.some((s) => s.id === supplierId) && (
+                      <option value={supplierId}>{sourceName.trim() || 'Current supplier'}</option>
+                    )}
+                    {suppliers.map((supplier) => (
+                      <option key={supplier.id} value={supplier.id}>
+                        {supplier.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 {/*<div style={fieldStyle}>
                   <label style={labelStyle}>Country</label>

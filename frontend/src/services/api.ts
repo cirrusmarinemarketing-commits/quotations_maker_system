@@ -454,6 +454,22 @@ function unitsUrl(): string {
   return API_MODE === 'ems' ? `${EMS_BASE}/inventory/units` : `${LEGACY_BASE}/units`
 }
 
+// claude_prompt.txt ("CHANGE 1: Link the supplier of an external group to
+// procurement.suppliers by id"), item 5: "use the existing suppliers
+// API; add no new filters." EMS-only (like companiesUrl() above) -- the
+// legacy quotations/backend has no supplier concept at all, and this is
+// only ever reached in 'ems' mode (Phase 6 cutover). Points at
+// inventory/supplier-lookup, NOT procurement/suppliers: that lookup
+// endpoint already exists specifically for cross-module pickers like this
+// one (built for the Stock Adjustment create form), is JwtAuthGuard-only
+// (no procurement.read permission a quotations user may not hold), and
+// already filters to status = 'active' with no change needed -- exactly
+// "the existing suppliers API", not a new one, and "add no new filters"
+// since it is used exactly as it already behaves.
+function suppliersLookupUrl(): string {
+  return `${EMS_BASE}/inventory/supplier-lookup`
+}
+
 function projectsUrl(): string {
   return API_MODE === 'ems' ? `${EMS_BASE}/projects` : `${LEGACY_BASE}/quotations/projects`
 }
@@ -735,6 +751,14 @@ export const api = {
   getItem: (id: string): Promise<unknown> => request(itemsUrl(`/${id}`)),
 
   listUnits: (): Promise<unknown[]> => request(unitsUrl()),
+
+  // claude_prompt.txt ("CHANGE 1"), item 5. `limit=100` is the
+  // lookup endpoint's own existing maximum (SupplierLookupQueryDto),
+  // used here to get "all active suppliers" for a picker in one request
+  // -- not a new filter, the existing `limit` parameter at its own
+  // documented ceiling.
+  listSuppliers: (): Promise<{ data: { id: string; name: string; abbreviation: string | null }[] }> =>
+    request(`${suppliersLookupUrl()}?limit=100`),
 
   listProjects: (): Promise<unknown[]> => request(projectsUrl()),
 

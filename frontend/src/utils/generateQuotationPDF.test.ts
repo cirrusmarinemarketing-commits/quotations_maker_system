@@ -1709,3 +1709,36 @@ describe('generateQuotationPDF Cost Items table spacer rows', () => {
   })
 })
 
+// claude_prompt.txt ("CHANGE 2: Thousands separators"), Verify item 4:
+// "a number such as 1234567.5 renders as 1,234,567.50 in the quotation
+// PDF." A single item with qty 1234567.5 and unitPrice 1 exercises both
+// halves of this change in one fixture: the line Total cell (money,
+// qty * unitPrice = 1234567.5) -- already correct before this round via
+// formatMoney's own toLocaleString, regression-checked here -- and the
+// Qty cell itself (quantity, printed as bare `String(qty)` before this
+// round, the actual thing this change fixes), which must keep its
+// existing one-decimal-place precision (".5"), not round or pad it.
+describe('generateQuotationPDF thousands separators', () => {
+  it('renders 1234567.5 as 1,234,567.50 in the line Total column, and 1,234,567.5 (unpadded) in the Qty column', async () => {
+    const data = makeData()
+    data.items = [{ id: 'item-0', partName: 'Big order', qty: 1234567.5, unit: 'EA', unitPrice: 1 }]
+    await generateQuotationPDF(data)
+    const pdf = pdfSpy()
+
+    expect(pdf.calls.some((call) => call.text === '1,234,567.50')).toBe(true)
+    expect(pdf.calls.some((call) => call.text === '1,234,567.5')).toBe(true)
+    // The old, comma-less rendering must not appear anywhere.
+    expect(pdf.calls.some((call) => call.text === '1234567.5')).toBe(false)
+  })
+
+  it('a three-digit quantity (< 1000) is unaffected -- no spurious separator where none is needed', async () => {
+    const data = makeData()
+    data.items = [{ id: 'item-0', partName: 'Small order', qty: 500, unit: 'EA', unitPrice: 2 }]
+    await generateQuotationPDF(data)
+    const pdf = pdfSpy()
+
+    expect(pdf.calls.some((call) => call.text === '500')).toBe(true)
+    expect(pdf.calls.some((call) => call.text === '1,000.00')).toBe(true) // the line total, already correct before this round
+  })
+})
+
