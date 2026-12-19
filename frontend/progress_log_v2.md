@@ -1,3 +1,85 @@
+## 2026-12-19 16:24:20 (Asia/Bangkok, UTC+7)
+
+### Estimated Delivery in PDF: dropdown units + italic (follow-up to the report below)
+
+**Request:** the exported PDF should show Estimated Delivery like the user's sample image ("Shipping Cost is included. Estimated delivery time is 3 - 5 Workdays", red italic), in the Items set only, not in the CTL set.
+
+**What I found first (no change):** I rendered through the project's jsPDF test mock. After the previous fix, the line was already drawn only in the Items set, under "Items Total:", red and centered. It was not drawn in the CTL set. The only differences from the image were the unit wording and that the text was not italic.
+
+**User decisions (via question):**
+- Unit: use the External Parts dropdown wording, capitalized: Days / Weeks / Months / Years (a value of 1 is singular: Day / Week / Month / Year). No days/weeks conversion anymore.
+- Italic: yes.
+- Trailing period: not selected, so it is kept.
+- Several External Source groups: lowest Min to highest Max (compared in days). Same unit -> "3 - 10 Days". Different units -> "3 Days - 3 Weeks".
+
+**Every change made:**
+1. `src/utils/estimatedDelivery.ts`
+   - Removed `WEEK_THRESHOLD_DAYS` (no longer used).
+   - Added `UNIT_LABELS` (singular/plural dropdown wording) with a one-line comment, and a private `formatUnit` helper.
+   - `EstimatedDeliveryResult` changed to `{ minDays, maxDays, text }`. The removed fields (`averageDays`, `minValue`, `maxValue`, `unit`) were not read anywhere; only `.text` is used, in `generateQuotationPDF.ts`.
+   - `calculateEstimatedDelivery` rewritten to the rules above. One group shows exactly what was entered, e.g. "3 - 5 Days", "2 Weeks", "1 - 2 Months". If Min equals Max it shows a single value.
+   - Removed the private helper `convertDeliveryToDayRange` and the old avg/max days/weeks logic. Both were added or kept by the previous report and are replaced by the new rule.
+   - `parseEstimatedDelivery` and `convertDeliveryToDays` are unchanged.
+   - File kept as CRLF, with no trailing newline (same as the original).
+2. `src/utils/generateQuotationPDF.ts` - in `drawShippingInfo`, line 957 and line 985: `setFont(PDF_LAYOUT.typography.note)` -> `setFont(PDF_LAYOUT.typography.note, false, true)` (italic). Nothing else in the logic was changed.
+3. **Unintended side effect, restored:** I edited the lines with Git Bash `sed -i`, which converted all 1769 line endings of `generateQuotationPDF.ts` from CRLF to LF. I converted them back to CRLF right away (now 1769 CRLF, 0 bare LF, no BOM, as before). I had no byte-for-byte backup of this file and did not use git (per instruction), so I could not do a hash comparison against the original. The line count and the all-CRLF state match what `file` reported before the edit.
+
+**Not changed:** the CTL set (it never calls `drawShippingInfo`), the form, `App.tsx`, backend, database, git, dev servers.
+
+**Verification I actually ran:**
+- Node script against the real `calculateEstimatedDelivery` (16/16 PASS): "3-5 days" -> 3 - 5 Days; "2 weeks" -> 2 Weeks; "1 weeks" -> 1 Week; "1 days" -> 1 Day; "1-2 months" -> 1 - 2 Months; "1 years" -> 1 Year; "2–4 weeks" -> 2 - 4 Weeks; "2-2 weeks" -> 2 Weeks; "4-2 weeks" -> null; "" -> null; ["","abc"] -> null; ["3-5 days","7-10 days"] -> 3 - 10 Days; ["3-5 days","2-3 weeks"] -> 3 Days - 3 Weeks; ["2 weeks","6 weeks"] -> 2 - 6 Weeks; ["1 days","2 months"] -> 1 Day - 2 Months; ["","3-5 days"] -> 3 - 5 Days.
+- Temporary vitest file using the project's jsPDF mock (deleted afterwards; I checked that no `zz_` file remains). Items + 2 groups (3-5 days, 2-3 weeks) + 1 CTL row: page 1 (Items) draws "Shipping Cost is included. Estimated delivery time is 3 Days - 3 Weeks." with font style `italic`, after "Items Total:". Page 2 (CTL) has no delivery line.
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0.
+- `npx vitest run`: 197 passed, 2 failed. These are the same 2 failures that already existed (see the report below).
+- `npx eslint` on both files: `estimatedDelivery.ts` is clean. `generateQuotationPDF.ts` has 7 errors on lines 59-62, 257, 271 (`no-explicit-any`) and 1731 (`no-useless-assignment`). These are not lines I edited (I only edited 957 and 985), so they already existed. I reported them and did not fix them.
+
+**Not verified:**
+- I did not export a real PDF from the running app or open a PDF file. The browser preview may need a reload to pick up the change.
+- Exact visual match to the sample image (font, spacing, the blank row above the line) was not checked. That would need a visual check, which the standing rules exclude.
+
+**Problems noticed outside this order (reported, NOT fixed):**
+- The 7 pre-existing eslint errors in `generateQuotationPDF.ts` listed above.
+- The 2 pre-existing failing tests in `quotationPdfConfig.test.ts` (Labor vs Labour).
+
+## 2026-12-19 16:12:57 (Asia/Bangkok, UTC+7)
+
+### Fix: Estimated Delivery (External Source) missing from the exported PDF
+
+**Scope:** frontend only (`quotations/frontend`), as ordered. No backend, no database, no git.
+
+**Root cause (confirmed by running the code):**
+- `src/components/ExternalPartForm.tsx` (lines 934-939) saves Estimated Delivery as `"N unit"` (Min only) or `"N-M unit"` (Min and Max), e.g. `"2-4 weeks"`.
+- `src/utils/estimatedDelivery.ts` `parseEstimatedDelivery` used the regex `^(\d+)\s+(days?|weeks?|months?|years?)$`, which only accepts a single number. A range returned `null`.
+- `drawShippingInfo` in `src/utils/generateQuotationPDF.ts` (lines 952-953) returns early when `calculateEstimatedDelivery` is `null`, so the whole line "Shipping Cost is included. Estimated delivery time is ..." disappeared from the PDF.
+- Before the fix (tested by me): `"2 weeks"` -> "2 weeks"; `"2-4 weeks"`, `"3-5 days"`, `"1-2 months"` -> null (nothing printed).
+- Saving and loading are fine (`src/App.tsx:495` maps `estimated_delivery` into `estimatedDelivery`). Not touched.
+
+**Display rule chosen by the user:** show a min-max range (option "แสดงช่วง min-max").
+
+**Every change made (one file only: `src/utils/estimatedDelivery.ts`):**
+1. `parseEstimatedDelivery`: regex changed to `^(\d+)(?:\s*[-–]\s*(\d+))?\s+(days?|weeks?|months?|years?)$` (accepts `-` or `–`). Return type gains `maxAmount` (equals `amount` when there is no range). Rejects a range whose max is smaller than its min. Unit group index changed from `match[2]` to `match[3]`. One-line comment added.
+2. New non-exported helper `convertDeliveryToDayRange(value)` returns `{ minDays, maxDays }`.
+3. `calculateEstimatedDelivery`: new branch at the top. If any group has a real range (max > min), the text is the lowest min to the highest max across all groups. The unit rule is unchanged (max < 14 days -> days, otherwise weeks, rounded up). If min equals max after rounding, it shows a single value. `averageDays` in that branch is the mean of each group's midpoint (the field is not read anywhere else). One-line comment added.
+4. When no group has a range, the original code path runs unchanged (single value -> "N unit"; several groups -> "avg - max unit").
+- `convertDeliveryToDays` is unchanged (still returns the min in days).
+- No other file was edited. `generateQuotationPDF.ts`, the form, `App.tsx` and the backend were not touched.
+
+**Verification I actually ran:**
+- Node script calling the real `calculateEstimatedDelivery` (all PASS): `"2 weeks"` -> 2 weeks; `"5 days"` -> 5 days; `"2-4 weeks"` -> 2 - 4 weeks; `"3-5 days"` -> 3 - 5 days; `"1-2 months"` -> 5 - 9 weeks; `"2–4 weeks"` -> 2 - 4 weeks; `"4-2 weeks"` -> null; `""` -> null; [`"2 weeks"`,`"6 weeks"`] -> 4 - 6 weeks (unchanged behavior); [`"3 days"`,`"5 days"`] -> 4 - 5 days (unchanged); [`"2-4 weeks"`,`"6 weeks"`] -> 2 - 6 weeks; [`"1-3 days"`,`"2-4 weeks"`] -> 1 - 4 weeks; `"2-2 weeks"` -> 2 weeks.
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0.
+- `npx eslint src/utils/estimatedDelivery.ts`: exit 0.
+- `npx vitest run`: 197 passed, 2 failed. I put the original file back temporarily and got the same 2 failures, then restored my version. So the failures existed before this change.
+
+**Problems noticed outside this order (reported, NOT fixed):**
+- `src/utils/quotationPdfConfig.test.ts` > "CTL_ITEM_DEFS labor row label": 2 tests expect "Labor Cost Estimation" but the config has "Labour Cost Estimation". This was already failing before this change.
+- A saved range in months/years is shown in weeks in the PDF (e.g. "1-2 months" -> "5 - 9 weeks"). This follows the existing days/weeks conversion rule; I did not change that rule.
+
+**Not verified:**
+- I did not export a real PDF through the browser UI. Per the standing rules I did not use a screenshot-based browser, and I did not start or restart the user's dev servers. The PDF path was checked by reading the code (`drawShippingInfo` only reads `delivery.text`), not by opening a generated PDF.
+- I did not check the backend or the database (the order said saving already works).
+
+**Conflict note:** this file starts with its own title header. Per the standing rule, this report is inserted at the very beginning of the file, above that header. Existing content is unchanged.
+
 # Quotation flow fixes — progress log
 
 Task: New Quotation flow fixes and Parts form redesign

@@ -7,27 +7,33 @@ const DAYS_PER_UNIT: Record<DeliveryUnit, number> = {
     years: 365,
 }
 
-const WEEK_THRESHOLD_DAYS = 14
+// Same wording as the External Parts dropdown (singular, plural)
+const UNIT_LABELS: Record<DeliveryUnit, [string, string]> = {
+    days: ['Day', 'Days'],
+    weeks: ['Week', 'Weeks'],
+    months: ['Month', 'Months'],
+    years: ['Year', 'Years'],
+}
 
 export type EstimatedDeliveryResult = {
-    averageDays: number
+    minDays: number
     maxDays: number
-    minValue: number
-    maxValue: number
-    unit: 'days' | 'weeks'
     text: string
 }
 
 export function parseEstimatedDelivery(value: string): {
     amount: number
+    maxAmount: number
     unit: DeliveryUnit
 } | null {
-    const match = value.trim().match(/^(\d+)\s+(days?|weeks?|months?|years?)$/i)
+    // Accepts "2 weeks" and the form's range format "2-4 weeks"
+    const match = value.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?\s+(days?|weeks?|months?|years?)$/i)
 
     if (!match) return null
 
     const amount = Number(match[1])
-    const rawUnit = match[2].toLowerCase()
+    const maxAmount = match[2] ? Number(match[2]) : amount
+    const rawUnit = match[3].toLowerCase()
 
     const unitMap: Record<string, DeliveryUnit> = {
         day: 'days',
@@ -42,9 +48,9 @@ export function parseEstimatedDelivery(value: string): {
 
     const unit = unitMap[rawUnit]
 
-    if (!unit || amount <= 0) return null
+    if (!unit || amount <= 0 || maxAmount < amount) return null
 
-    return { amount, unit }
+    return { amount, maxAmount, unit }
 }
 
 export function convertDeliveryToDays(value: string): number | null {
@@ -55,70 +61,39 @@ export function convertDeliveryToDays(value: string): number | null {
     return parsed.amount * DAYS_PER_UNIT[parsed.unit]
 }
 
+const formatUnit = (amount: number, unit: DeliveryUnit) =>
+    UNIT_LABELS[unit][amount === 1 ? 0 : 1]
+
 export function calculateEstimatedDelivery(
     groups: ExternalGroup[]
 ): EstimatedDeliveryResult | null {
-    const deliveryDays = groups
-        .map((group) => convertDeliveryToDays(group.estimatedDelivery))
-        .filter((days): days is number => days !== null)
+    const parsed = groups
+        .map((group) => parseEstimatedDelivery(group.estimatedDelivery))
+        .filter((value): value is NonNullable<typeof value> => value !== null)
 
-    if (deliveryDays.length === 0) return null
+    if (parsed.length === 0) return null
 
-    const maxDays = Math.max(...deliveryDays)
+    // Lowest min and highest max across groups, compared in days, shown in the entered unit
+    let low = { amount: parsed[0].amount, unit: parsed[0].unit, days: parsed[0].amount * DAYS_PER_UNIT[parsed[0].unit] }
+    let high = { amount: parsed[0].maxAmount, unit: parsed[0].unit, days: parsed[0].maxAmount * DAYS_PER_UNIT[parsed[0].unit] }
 
-    if (deliveryDays.length === 1) {
-        const days = deliveryDays[0]
+    for (const value of parsed) {
+        const minDays = value.amount * DAYS_PER_UNIT[value.unit]
+        const maxDays = value.maxAmount * DAYS_PER_UNIT[value.unit]
 
-        if (days < WEEK_THRESHOLD_DAYS) {
-            const value = Math.ceil(days)
-
-            return {
-                averageDays: days,
-                maxDays: days,
-                minValue: value,
-                maxValue: value,
-                unit: 'days',
-                text: `${value} days`,
-            }
-        }
-
-        const weeks = Math.ceil(days / 7)
-
-        return {
-            averageDays: days,
-            maxDays: days,
-            minValue: weeks,
-            maxValue: weeks,
-            unit: 'weeks',
-            text: `${weeks} weeks`,
-        }
+        if (minDays < low.days) low = { amount: value.amount, unit: value.unit, days: minDays }
+        if (maxDays > high.days) high = { amount: value.maxAmount, unit: value.unit, days: maxDays }
     }
 
-    const averageDays = deliveryDays.reduce((sum, days) => sum + days, 0) / deliveryDays.length
+    let text: string
 
-    if (maxDays < WEEK_THRESHOLD_DAYS) {
-        const average = Math.ceil(averageDays)
-        const max = Math.ceil(maxDays)
-
-        return {
-            averageDays,
-            maxDays,
-            minValue: average,
-            maxValue: max,
-            unit: 'days',
-            text: `${average} - ${max} days`,
-        }
+    if (low.unit === high.unit) {
+        text = low.amount === high.amount
+            ? `${high.amount} ${formatUnit(high.amount, high.unit)}`
+            : `${low.amount} - ${high.amount} ${formatUnit(high.amount, high.unit)}`
+    } else {
+        text = `${low.amount} ${formatUnit(low.amount, low.unit)} - ${high.amount} ${formatUnit(high.amount, high.unit)}`
     }
 
-    const averageWeeks = Math.ceil(averageDays / 7)
-    const maxWeeks = Math.ceil(maxDays / 7)
-
-    return {
-        averageDays,
-        maxDays,
-        minValue: averageWeeks,
-        maxValue: maxWeeks,
-        unit: 'weeks',
-        text: `${averageWeeks} - ${maxWeeks} weeks`,
-    }
+    return { minDays: low.days, maxDays: high.days, text }
 }

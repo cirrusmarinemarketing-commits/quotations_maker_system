@@ -954,7 +954,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		const shippingText = `${PDF_LAYOUT.shipping.label} ${PDF_LAYOUT.shipping.deliveryLabel} ${delivery.text}.`
 
-		setFont(PDF_LAYOUT.typography.note)
+		setFont(PDF_LAYOUT.typography.note, false, true)
 
 		const maxWidth =
 			contentWidth - PDF_LAYOUT.shipping.paddingHorizontal * 2
@@ -982,7 +982,7 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 
 		pdf.rect(margin, boxY, contentWidth, boxHeight, 'FD')
 
-		setFont(PDF_LAYOUT.typography.note)
+		setFont(PDF_LAYOUT.typography.note, false, true)
 		pdf.setTextColor(...PDF_LAYOUT.shipping.textColor)
 
 		let textY =
