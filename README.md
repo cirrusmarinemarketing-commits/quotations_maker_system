@@ -1,47 +1,70 @@
 <div align="center">
-  <img src="frontend/src/assets/cirrus-logo-hd.png" alt="Cirrus Group" width="180" />
+  <img src="docs/assets/readme-hero.svg" alt="Cirrus Quotations — quotation operations workspace" width="100%" />
 
-  <h1>Cirrus Quotations</h1>
   <p><strong>Quotations, from first detail to final approval.</strong></p>
   <p>Items, costs, revisions, PDF exports and Cost &amp; Profit reports — connected to the Cirrus EMS backend.</p>
+
   <p>
-    <img src="https://img.shields.io/badge/React-19-102D40?style=flat-square&logo=react&logoColor=2DD4BF" alt="React 19" />
-    <img src="https://img.shields.io/badge/TypeScript-6-102D40?style=flat-square&logo=typescript&logoColor=2DD4BF" alt="TypeScript 6" />
-    <img src="https://img.shields.io/badge/Vite-8-102D40?style=flat-square&logo=vite&logoColor=2DD4BF" alt="Vite 8" />
-    <img src="https://img.shields.io/badge/Tailwind_CSS-4-102D40?style=flat-square&logo=tailwindcss&logoColor=2DD4BF" alt="Tailwind CSS 4" />
-    <img src="https://img.shields.io/badge/Vitest-5-102D40?style=flat-square&logo=vitest&logoColor=2DD4BF" alt="Vitest 5" />
+    <img src="https://img.shields.io/badge/React-19-102D40?style=flat-square&amp;logo=react&amp;logoColor=2DD4BF" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-6-102D40?style=flat-square&amp;logo=typescript&amp;logoColor=2DD4BF" alt="TypeScript 6" />
+    <img src="https://img.shields.io/badge/Vite-8-102D40?style=flat-square&amp;logo=vite&amp;logoColor=2DD4BF" alt="Vite 8" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-4-102D40?style=flat-square&amp;logo=tailwindcss&amp;logoColor=2DD4BF" alt="Tailwind CSS 4" />
+    <img src="https://img.shields.io/badge/Vitest-5-0F766E?style=flat-square&amp;logo=vitest&amp;logoColor=FFFFFF" alt="Vitest 5" />
   </p>
-  <p><a href="#the-workspace">The workspace</a> · <a href="#getting-started">Getting started</a> · <a href="#project-guide">Project guide</a> · <a href="#ทำอะไรไปแล้วบ้าง">Change log</a></p>
+
+  <p><a href="#the-workspace">The workspace</a> &nbsp;·&nbsp; <a href="#quotation-flow">Quotation flow</a> &nbsp;·&nbsp; <a href="#getting-started">Getting started</a> &nbsp;·&nbsp; <a href="#project-guide">Project guide</a> &nbsp;·&nbsp; <a href="#ทำอะไรไปแล้วบ้าง">Change log</a></p>
 </div>
 
 ---
 
 ## The workspace
 
-Cirrus Quotations helps the sales team prepare, track and review marine quotations in one place — from selecting customers and vessels, pulling stock or supplier items, calculating discounts and VAT, to exporting quotation and Cost &amp; Profit PDFs. Authentication and permissions are governed by the Cirrus EMS backend.
+Cirrus Quotations is the quotation frontend for sales and operations teams. It connects to the existing EMS API for authentication, inventory, exchange rates and report data; permissions and business rules remain governed by the backend.
 
-| Area | What you'll find |
+| Area | What the team can do |
 | --- | --- |
-| **Quotation List** | Search, company/status/date filters, KPI summary cards, sorting (`Dates` / `Total`), pagination (`15 / 30 / 50`), status updates, revision shortcut, and direct PDF downloads |
-| **Create &amp; Edit Quotation** | Stock item picker, external supplier part groups with exchange rates, CTL cost estimation, live VAT &amp; total summary, section jump bar, and validation checklist |
-| **Quotation View &amp; Revisions** | Read-only quotation detail, notes &amp; financial summary, status control, and non-destructive Draft revision workflow |
-| **Cost &amp; Profit Reports** | Monthly project-level Cost &amp; Profit report and dashboard, linked directly from each quotation row (gated by `sales.reports.read`) |
+| **Quotation List** | Search across numbers, customers, vessels and descriptions; filter by company, status or date range; sort by `Dates` or `Total`; paginate (`15 / 30 / 50`); and download Quotation or Cost &amp; Profit PDFs directly from each row. |
+| **Create &amp; Edit Quotation** | Add stock items or external supplier part groups with live exchange rates, estimate CTL costs, review discounts and VAT, jump between sections, and check required fields before saving. |
+| **Quotation View &amp; Revisions** | Inspect the full quotation, notes and financial summary, update allowed statuses, and create non-destructive Draft revisions without modifying the original record. |
+| **Cost &amp; Profit Reports** | Open monthly project-level Cost &amp; Profit reports and dashboards directly from a quotation row, gated on `sales.reports.read`. |
+
+## Quotation flow
+
+<div align="center">
+  <img src="docs/assets/readme-quotation-flow.svg" alt="Quotation progresses from draft through sent, accepted, revise and Cost and Profit export" width="100%" />
+</div>
+
+Accepted, rejected and expired quotations are immutable on the backend. To make changes to a non-Draft quotation, use **Revise** (when permitted by `sales.revise`) to create a fresh Draft copy while preserving the original snapshot.
+
+## Built for daily work
+
+<div align="center">
+  <img src="docs/assets/readme-design-system.svg" alt="Crisp canvas, deep navy and marine sky design system" width="100%" />
+</div>
+
+- **Clear by default:** compact 7-column table, clickable KPI summary tiles, loading skeleton, empty and retry states, and hover/focus popovers for long job descriptions.
+- **Direct actions:** inline `View` and `Cost & Profit` links, plus a dedicated download menu for Quotation and Cost & Profit PDFs with live spinner feedback.
+- **Thoughtful interaction:** keyboard navigation, visible focus rings, logout confirmation modal, and `prefers-reduced-motion` support.
+- **Shared session:** integrates with Cirrus EMS SSO and includes a new-tab `Back to Cirrus` link so active quotation work is never lost.
+
+## How it fits together
+
+<div align="center">
+  <img src="docs/assets/readme-architecture.svg" alt="Cirrus Quotations frontend connects to the EMS backend and its data services" width="100%" />
+</div>
+
+The React client communicates with the EMS REST API over `/api/v1/ems` and generates Quotation and Cost &amp; Profit PDFs client-side with `jsPDF` and `html2canvas`. Legacy Express/PostgreSQL files remain in `backend/` strictly for rollback reference.
 
 ## Getting started
 
-Install dependencies and start the frontend development server:
+**Requirements:** Node.js `^20.19.0` or `>=22.12.0`, npm, and access to a compatible EMS backend and account.
 
-```bash
+```sh
 cd frontend
-npm install
-npm run dev
+npm ci
 ```
 
-The Vite development server listens on port **5000** by default (`http://localhost:5000`). Sign in with a Cirrus EMS account or open the app via Cirrus EMS SSO.
-
-### API configuration
-
-Configure `frontend/.env` with the EMS backend and frontend URLs for your environment. Restart the development server after changing it.
+Configure `frontend/.env` with the EMS backend and frontend URLs for your environment:
 
 ```dotenv
 VITE_API_MODE=ems
@@ -49,31 +72,28 @@ VITE_EMS_API_URL=https://api.cirrusgroupworkspace.com
 VITE_EMS_FRONTEND_URL=https://cirrus-ems-frontend.vercel.app/
 ```
 
-Vite exposes `VITE_` variables to browser code, so keep credentials and other secrets out of them. Legacy Express/PostgreSQL files remain in `backend/` strictly for rollback reference.
+Vite exposes `VITE_` variables to browser code, so keep credentials and other secrets out of them. Restart the dev server after changing `.env`.
 
-### Checks
-
-```bash
-cd frontend
-npm run build
-npm test
-npm run lint
+```sh
+npm run dev       # Start Vite dev server on http://localhost:5000
+npm run build     # Type-check and build for production
+npm test          # Run Vitest unit & integration tests
+npm run lint      # Run ESLint
 ```
 
 ## Project guide
 
-| Path | Purpose |
+| Resource | What's inside |
 | --- | --- |
 | `frontend/src/App.tsx` | Application shell, create/edit quotation workflow, and logout confirmation modal |
 | `frontend/src/pages/` | Quotation list, quotation view, login screen, and Cost &amp; Profit report/dashboard |
 | `frontend/src/components/` | Stock item picker, search controls, and external supplier part form |
 | `frontend/src/services/` | EMS and legacy API clients, auth/SSO handling, stock and exchange-rate requests |
 | `frontend/src/utils/` | Pricing, allocation, validation, and PDF generation helpers |
-| `backend/` | Retired Express &amp; PostgreSQL backend kept for rollback |
-| [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | Detailed repository map and data-flow notes |
+| [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | Detailed directory map and data-flow notes |
 | [CUTOVER.md](CUTOVER.md) | EMS cutover history and rollback instructions |
-| [backend/RETIRED.md](backend/RETIRED.md) | Legacy backend retirement notice |
-| [AGENTS.md](AGENTS.md) | Project scope, conventions, and documentation instructions |
+| [backend/RETIRED.md](backend/RETIRED.md) | Legacy Express/PostgreSQL retirement notice |
+| [AGENTS.md](AGENTS.md) | Repository scope, conventions, and documentation rules |
 
 ---
 
@@ -83,7 +103,7 @@ npm run lint
 
 ### 2026-12-21 — ปรับ Layout และเมนูจุดสามจุดหน้า Quotation List
 
-- ปรับ `README.md` เป็นรูปแบบ Cirrus (Hero logo, badges, ตาราง The workspace, Getting started, Project guide และพับบันทึกเก่าไว้ใน `<details>`) พร้อมอัปเดตค่า API/Frontend URL ล่าสุด
+- ปรับ `README.md` เป็นรูปแบบเดียวกับ `cirrus-hr-system` พร้อมภาพ SVG 4 ชุดใน `docs/assets/` (`readme-hero.svg`, `readme-quotation-flow.svg`, `readme-design-system.svg`, `readme-architecture.svg`)
 - ย้ายปุ่ม `Quotation PDF` และ `C&P PDF` เข้าไปในเมนูปุ่มไอคอนดาวน์โหลด (`Quotation PDF` / `Cost & Profit PDF`) และคง `View`, `Revise` (ตามสิทธิ์) และ `Cost & Profit` ไว้ในแถวเดียว
 - ปรับ layout เป็น Clean Compact Table (7 คอลัมน์): รวม `Created By` ไว้ใต้ `Dates`, ขยายความกว้างหน้าจาก `1440px` เป็น `1680px`, และขยายพื้นที่ให้คอลัมน์ `Job Description` (คงขนาดหัวแถบและการ์ดสรุป 6 ใบเต็มขนาดเดิม)
 - ปรับลำดับความสำคัญทางสายตา (visual hierarchy): เน้นเลขใบเสนอราคา, ชื่อลูกค้า, ยอดรวม (`Total`), การ์ดสถานะที่เลือกอยู่ และปุ่ม `View` เป็นจุดหลัก พร้อมลดน้ำหนักสี/ขนาดข้อมูลรอง (`Issued`/`Valid until`/`By`, ปุ่ม `Cost & Profit`, และปุ่ม `⋮`)
@@ -192,7 +212,6 @@ npm run lint
 
 <div align="center">
   <br />
-  <strong>Cirrus Marine Group</strong>
-  <br />
+  <strong>Cirrus Quotations</strong><br />
   <sub>Built for the people who keep operations moving.</sub>
 </div>

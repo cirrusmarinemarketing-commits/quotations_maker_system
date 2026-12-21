@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220" role="img" aria-label="Quotation 5-Stage Lifecycle">
+  <rect width="1200" height="220" rx="18" fill="#0A192F" />
+  <text x="40" y="38" fill="#2DD4BF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="700" letter-spacing="1.8">QUOTATION LIFECYCLE · NON-DESTRUCTIVE REVISIONS</text>
+
+  <!-- Stage 1: Draft -->
+  <g transform="translate(40, 62)">
+    <rect width="194" height="122" rx="12" fill="#102D40" stroke="#334155" stroke-width="1.2" />
+    <text x="18" y="30" fill="#94A3B8" font-family="monospace" font-size="12" font-weight="700">01</text>
+    <text x="18" y="60" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="700">Draft</text>
+    <text x="18" y="84" fill="#CBD5E1" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">Items, CTL &amp; VAT</text>
+    <rect x="18" y="96" width="66" height="4" rx="2" fill="#64748B" />
+  </g>
+  <path d="M 244 123 L 266 123 M 260 117 L 267 123 L 260 129" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Stage 2: Sent -->
+  <g transform="translate(274, 62)">
+    <rect width="194" height="122" rx="12" fill="#102D40" stroke="#334155" stroke-width="1.2" />
+    <text x="18" y="30" fill="#2DD4BF" font-family="monospace" font-size="12" font-weight="700">02</text>
+    <text x="18" y="60" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="700">Sent</text>
+    <text x="18" y="84" fill="#CBD5E1" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">Delivered to client</text>
+    <rect x="18" y="96" width="88" height="4" rx="2" fill="#2DD4BF" fill-opacity="0.65" />
+  </g>
+  <path d="M 478 123 L 500 123 M 494 117 L 501 123 L 494 129" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Stage 3: Accepted -->
+  <g transform="translate(508, 62)">
+    <rect width="194" height="122" rx="12" fill="#0F766E" fill-opacity="0.28" stroke="#2DD4BF" stroke-width="1.4" />
+    <text x="18" y="30" fill="#99F6E4" font-family="monospace" font-size="12" font-weight="700">03 · LOCKED</text>
+    <text x="18" y="60" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="700">Accepted</text>
+    <text x="18" y="84" fill="#E2E8F0" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">Immutable snapshot</text>
+    <rect x="18" y="96" width="110" height="4" rx="2" fill="#2DD4BF" />
+  </g>
+  <path d="M 712 123 L 734 123 M 728 117 L 735 123 L 728 129" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Stage 4: Revise -->
+  <g transform="translate(742, 62)">
+    <rect width="204" height="122" rx="12" fill="#102D40" stroke="#334155" stroke-width="1.2" />
+    <text x="18" y="30" fill="#2DD4BF" font-family="monospace" font-size="12" font-weight="700">04 · NEW DRAFT</text>
+    <text x="18" y="60" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="700">Revise</text>
+    <text x="18" y="84" fill="#CBD5E1" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">Preserves original</text>
+    <rect x="18" y="96" width="136" height="4" rx="2" fill="#2DD4BF" fill-opacity="0.85" />
+  </g>
+  <path d="M 956 123 L 978 123 M 972 117 L 979 123 L 972 129" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Stage 5: Cost & Profit -->
+  <g transform="translate(986, 62)">
+    <rect width="174" height="122" rx="12" fill="#0F766E" stroke="#2DD4BF" stroke-width="1.4" />
+    <text x="18" y="30" fill="#CCFBF1" font-family="monospace" font-size="12" font-weight="700">05 · EXPORT</text>
+    <text x="18" y="60" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="700">Cost &amp; Profit</text>
+    <text x="18" y="84" fill="#CCFBF1" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">PDF &amp; margin view</text>
+    <rect x="18" y="96" width="138" height="4" rx="2" fill="#FFFFFF" />
+  </g>
+</svg>
