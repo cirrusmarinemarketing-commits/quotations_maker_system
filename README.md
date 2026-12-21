@@ -23,7 +23,7 @@ Frontend ใช้ React, TypeScript และ Vite ส่วนโหมด EMS
 
 ### 2026-12-21 — ปรับ Layout และเมนูจุดสามจุดหน้า Quotation List
 
-- ย้ายปุ่ม `Quotation PDF` และ `C&P PDF` เข้าไปในเมนูจุดสามจุด (`⋮`) พร้อมไอคอน และคง `View`, `Revise` (ตามสิทธิ์) และ `Cost & Profit` ไว้ในแถวเดียว
+- ย้ายปุ่ม `Quotation PDF` และ `C&P PDF` เข้าไปในเมนูปุ่มไอคอนดาวน์โหลด (`Quotation PDF` / `Cost & Profit PDF`) และคง `View`, `Revise` (ตามสิทธิ์) และ `Cost & Profit` ไว้ในแถวเดียว
 - ปรับ layout เป็น Clean Compact Table (7 คอลัมน์): รวม `Created By` ไว้ใต้ `Dates`, ขยายความกว้างหน้าจาก `1440px` เป็น `1680px`, และขยายพื้นที่ให้คอลัมน์ `Job Description` (คงขนาดหัวแถบและการ์ดสรุป 6 ใบเต็มขนาดเดิม)
 - ปรับลำดับความสำคัญทางสายตา (visual hierarchy): เน้นเลขใบเสนอราคา, ชื่อลูกค้า, ยอดรวม (`Total`), การ์ดสถานะที่เลือกอยู่ และปุ่ม `View` เป็นจุดหลัก พร้อมลดน้ำหนักสี/ขนาดข้อมูลรอง (`Issued`/`Valid until`/`By`, ปุ่ม `Cost & Profit`, และปุ่ม `⋮`)
 - ปรับลิงก์ **Back to Cirrus** (`EMS_FRONTEND_URL` ใน `frontend/src/services/api.ts` และ `VITE_EMS_FRONTEND_URL` ใน `frontend/.env`) ให้ชี้ไปที่ `https://cirrus-ems-frontend.vercel.app/` และเปิดในแท็บใหม่ (`target="_blank" rel="noopener noreferrer"`)

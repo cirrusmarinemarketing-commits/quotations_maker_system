@@ -953,13 +953,13 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                             aria-label={
                               pdfExport?.id === quotation.id
                                 ? `Exporting PDF for ${quotation.number}`
-                                : `More actions for ${quotation.number}`
+                                : `Download PDF for ${quotation.number}`
                             }
                             aria-busy={pdfExport?.id === quotation.id}
                             aria-haspopup="menu"
                             aria-expanded={openMenuId === quotation.id}
                             disabled={pdfExport?.id === quotation.id}
-                            title={pdfExport?.id === quotation.id ? 'Exporting PDF…' : 'More actions'}
+                            title={pdfExport?.id === quotation.id ? 'Exporting PDF…' : 'Download PDF'}
                             onClick={() =>
                               setOpenMenuId((current) =>
                                 current === quotation.id ? null : quotation.id,
@@ -969,10 +969,8 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                             {pdfExport?.id === quotation.id ? (
                               <span className="quotation-spinner" aria-hidden="true" />
                             ) : (
-                              <svg viewBox="0 0 16 16" aria-hidden="true">
-                                <circle cx="8" cy="3.25" r="1.25" fill="currentColor" />
-                                <circle cx="8" cy="8" r="1.25" fill="currentColor" />
-                                <circle cx="8" cy="12.75" r="1.25" fill="currentColor" />
+                              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M8 2.5v7.25M5.25 7.25 8 10l2.75-2.75M3 11.75v.75a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-.75" />
                               </svg>
                             )}
                           </button>
@@ -994,7 +992,15 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                               >
                                 <svg viewBox="0 0 16 16" aria-hidden="true">
                                   <path
-                                    d="M4.5 5.5V2.75h7v2.75M4.5 11H3a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1h-1.5M4.5 9.25h7v4h-7v-4Z"
+                                    d="M9.5 2H4.25A1.25 1.25 0 0 0 3 3.25v9.5A1.25 1.25 0 0 0 4.25 14h7.5A1.25 1.25 0 0 0 13 12.75V5.5L9.5 2Z"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.4"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                  <path
+                                    d="M9.5 2v3.5H13M8 7v4.25M6.25 9.5 8 11.25 9.75 9.5"
                                     fill="none"
                                     stroke="currentColor"
                                     strokeWidth="1.4"
@@ -1004,7 +1010,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                                 </svg>
                                 {pdfExport?.id === quotation.id && pdfExport.kind === 'quotation'
                                   ? 'Exporting…'
-                                  : 'Print Quotation (PDF)'}
+                                  : 'Quotation PDF'}
                               </button>
 
                               {canSeeCostProfit && (
@@ -1020,7 +1026,15 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                                 >
                                   <svg viewBox="0 0 16 16" aria-hidden="true">
                                     <path
-                                      d="M2.5 13h11M4.25 13V8.5M8 13V3.5M11.75 13V6.25"
+                                      d="M9.5 2H4.25A1.25 1.25 0 0 0 3 3.25v9.5A1.25 1.25 0 0 0 4.25 14h7.5A1.25 1.25 0 0 0 13 12.75V5.5L9.5 2Z"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="1.4"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                    <path
+                                      d="M9.5 2v3.5H13M8 7v4.25M6.25 9.5 8 11.25 9.75 9.5"
                                       fill="none"
                                       stroke="currentColor"
                                       strokeWidth="1.4"
@@ -1030,7 +1044,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                                   </svg>
                                   {pdfExport?.id === quotation.id && pdfExport.kind === 'cost-profit'
                                     ? 'Exporting…'
-                                    : 'Print Cost & Profit (PDF)'}
+                                    : 'Cost & Profit PDF'}
                                 </button>
                               )}
                             </div>
