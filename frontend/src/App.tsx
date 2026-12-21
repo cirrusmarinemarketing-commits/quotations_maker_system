@@ -286,10 +286,29 @@ function App() {
   // immediate navigation right after risked the request never completing
   // at all. Matches ems-frontend's own current-user.tsx logout(), which
   // already does it in this order for the same reason.
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  useEffect(() => {
+    if (!showLogoutConfirm || loggingOut) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowLogoutConfirm(false)
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [showLogoutConfirm, loggingOut])
+
   const handleLogout = useCallback(() => {
+    setShowLogoutConfirm(true)
+  }, [])
+
+  const confirmLogout = useCallback(() => {
+    setLoggingOut(true)
     void logoutSso().finally(() => {
       clearSession()
       setLoggedIn(false)
+      setShowLogoutConfirm(false)
+      setLoggingOut(false)
       window.location.href = EMS_FRONTEND_URL
     })
   }, [])
@@ -1328,18 +1347,73 @@ function App() {
     return <LoginScreen onLoggedIn={() => setLoggedIn(true)} />
   }
 
+  const logoutConfirmModal = showLogoutConfirm ? (
+    <div
+      className="logout-modal-backdrop"
+      onClick={() => {
+        if (!loggingOut) setShowLogoutConfirm(false)
+      }}
+    >
+      <div
+        className="logout-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="logout-confirm-title"
+        aria-describedby="logout-confirm-desc"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="logout-modal-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <path d="m16 17 5-5-5-5" />
+            <path d="M21 12H9" />
+          </svg>
+        </div>
+
+        <h2 id="logout-confirm-title" className="logout-modal-title">
+          Log out of Cirrus Quotations?
+        </h2>
+        <p id="logout-confirm-desc" className="logout-modal-desc">
+          You will be signed out and redirected to Cirrus. Any unsaved changes will be lost.
+        </p>
+
+        <div className="logout-modal-actions">
+          <button
+            type="button"
+            className="logout-modal-cancel"
+            onClick={() => setShowLogoutConfirm(false)}
+            disabled={loggingOut}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="logout-modal-confirm"
+            onClick={confirmLogout}
+            disabled={loggingOut}
+          >
+            {loggingOut ? 'Logging out…' : 'Log out'}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null
+
   if (currentPage === 'list') {
     return (
-      <QuotationList
-        onView={openQuotationView}
-        onEdit={openQuotationEdit}
-        onCreate={() => {
-          resetQuotationForm()
-          setCurrentPage('create')
-        }}
-        backToCirrusUrl={EMS_FRONTEND_URL}
-        onLogout={handleLogout}
-      />
+      <>
+        <QuotationList
+          onView={openQuotationView}
+          onEdit={openQuotationEdit}
+          onCreate={() => {
+            resetQuotationForm()
+            setCurrentPage('create')
+          }}
+          backToCirrusUrl={EMS_FRONTEND_URL}
+          onLogout={handleLogout}
+        />
+        {logoutConfirmModal}
+      </>
     )
   }
 
@@ -2555,6 +2629,8 @@ function App() {
         initialGroup={editingGroup}
         focusPartId={focusPartId}
       />
+
+      {logoutConfirmModal}
     </div>
   )
 }
