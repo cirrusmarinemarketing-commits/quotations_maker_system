@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, hasPermission, type Company } from '../services/api'
 import { getCreatedByName } from './quotationListHelpers'
+import { exportSavedCostProfitPDF, exportSavedQuotationPDF } from '../utils/savedQuotationExports'
 import './QuotationList.css'
 
 type Quotation = {
@@ -156,6 +157,8 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
   // this makes it visible instead of silently leaving the filter showing
   // only "All Companies".
   const [companiesError, setCompaniesError] = useState('')
+  const [pdfExport, setPdfExport] = useState<{ id: string; kind: 'quotation' | 'cost-profit' } | null>(null)
+  const [pdfExportError, setPdfExportError] = useState('')
 
   const loadQuotations = async () => {
     try {
@@ -225,6 +228,21 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
       setReviseError(err instanceof Error ? err.message : 'Failed to create revision')
     } finally {
       setRevisingId(null)
+    }
+  }
+
+  // Downloads the row's own Quotation / Cost & Profit PDF without opening its page
+  const handlePdfExport = async (quotation: Quotation, kind: 'quotation' | 'cost-profit') => {
+    setPdfExport({ id: quotation.id, kind })
+    setPdfExportError('')
+    try {
+      if (kind === 'quotation') await exportSavedQuotationPDF(quotation.id)
+      else await exportSavedCostProfitPDF(quotation.id)
+    } catch (err) {
+      console.error('Failed to export PDF:', err)
+      setPdfExportError(`${quotation.number}: ${err instanceof Error ? err.message : 'Failed to export PDF'}`)
+    } finally {
+      setPdfExport(null)
     }
   }
 
@@ -500,6 +518,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
 
         {error && <div className="quotation-list-error" role="alert">{error}</div>}
         {reviseError && <div className="quotation-list-error" role="alert">{reviseError}</div>}
+        {pdfExportError && <div className="quotation-list-error" role="alert">PDF export: {pdfExportError}</div>}
         {companiesError && <div className="quotation-list-error" role="alert">Company filter: {companiesError}</div>}
 
         {loading ? (
@@ -716,6 +735,28 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                             </svg>
                             Cost & Profit
                           </a>
+                        )}
+
+                        <button
+                          type="button"
+                          className="quotation-view-button quotation-action-pdf"
+                          onClick={() => void handlePdfExport(quotation, 'quotation')}
+                          disabled={pdfExport !== null}
+                          title="Download this quotation's PDF"
+                        >
+                          {pdfExport?.id === quotation.id && pdfExport.kind === 'quotation' ? 'Exporting…' : 'Quotation PDF'}
+                        </button>
+
+                        {canSeeCostProfit && (
+                          <button
+                            type="button"
+                            className="quotation-view-button quotation-action-cp-pdf"
+                            onClick={() => void handlePdfExport(quotation, 'cost-profit')}
+                            disabled={pdfExport !== null}
+                            title="Download this quotation's Cost & Profit PDF (quoted rate)"
+                          >
+                            {pdfExport?.id === quotation.id && pdfExport.kind === 'cost-profit' ? 'Exporting…' : 'C&P PDF'}
+                          </button>
                         )}
                         </div>
                       </td>

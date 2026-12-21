@@ -1039,6 +1039,20 @@
   grid-column: 3;
 }
 
+.qt-list .quotation-action-pdf {
+  grid-column: 1 / span 2;
+}
+
+.qt-list .quotation-action-cp-pdf {
+  grid-column: 3;
+}
+
+.qt-list .quotation-action-pdf:disabled,
+.qt-list .quotation-action-cp-pdf:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .qt-list .quotation-view-button {
   display: inline-flex;
   align-items: center;

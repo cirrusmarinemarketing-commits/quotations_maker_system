@@ -1,3 +1,109 @@
+## 2026-12-21 09:25:52 (Asia/Bangkok, UTC+7)
+
+### ปุ่ม C&P PDF ในหน้า Quotation List: เปลี่ยนให้ใช้เดือนจาก Issue Date เท่านั้น
+
+**คำสั่ง:** ให้ Cost & Profit ใช้วันที่ตาม Issue Date เท่านั้น ของเดิมเป็นอย่างไรให้คงไว้อย่างนั้น ห้ามเปลี่ยนเด็ดขาด
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว: `src/utils/savedQuotationExports.ts` ซึ่งเป็นไฟล์ที่ผมสร้างในรายงานฉบับก่อนหน้า):**
+1. `costProfitMonthFor`: เดิมใช้ `accepted_at` สำหรับ Accepted และ `sent_at` สำหรับ Sent ตอนนี้ใช้ `issue_date.slice(0, 7)` อย่างเดียวทุกสถานะ แบบเดียวกับ `getCostProfitHref` ของลิงก์ Cost & Profit เดิม รับ parameter แค่ `{ issue_date }` และคอมเมนต์ 1 บรรทัดเปลี่ยนตาม
+2. ลบฟังก์ชัน `bangkokMonthOf` ซึ่งไม่มีที่ใช้แล้ว (ผมเพิ่มเองในรายงานฉบับก่อนหน้า ไม่ใช่โค้ดเดิมของโปรเจกต์)
+- ไฟล์ยังเป็น CRLF
+- **ไม่ได้แตะ:** ลิงก์ Cost & Profit เดิม, หน้า Cost & Profit, `generateCostProfitPDF.ts`, `QuotationList.tsx`, `QuotationList.css`, `App.tsx`, backend, database, git, dev server
+
+**การตรวจสอบที่ทำจริง:**
+- test ชั่วคราว (ลบแล้ว ตรวจแล้วว่าไม่มีไฟล์ `zz_` เหลือ):
+  - Accepted ที่ accepted_at เดือน 4 และ issue เดือน 3 ได้ 2026-03
+  - Sent ที่ sent_at เดือน 4 และ issue เดือน 3 ได้ 2026-03
+  - draft ได้ 2026-02
+  - ไม่มี issue date ได้ null
+  - `getCostProfit` ถูกเรียกด้วย ("2026-03", ทุกสถานะ)
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0
+- `npx eslint src/utils/savedQuotationExports.ts`: exit 0
+- `npx vitest run`: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour ที่ไม่ผ่านมาก่อนแล้ว
+
+**ผลที่ต้องรู้ (ไม่ได้แก้ เพราะคำสั่งห้ามเปลี่ยนของเดิม):**
+- รายงาน Cost & Profit ใน backend (`cost-profit.service.ts`) ยังจัดใบเข้าเดือนตามวันที่ Accept หรือ Sent ใบที่ Accept หรือ Sent คนละเดือนกับ Issue Date จะไม่อยู่ในรายงานเดือนของ Issue Date ปุ่ม C&P PDF จะขึ้น "Quotation not found in the Cost & Profit report for <เดือน>." ซึ่งเป็นพฤติกรรมเดียวกับลิงก์ Cost & Profit เดิมที่หาใบนั้นไม่เจอ
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้กดปุ่มจริงกับข้อมูลจริง
+
+## 2026-12-21 09:21:10 (Asia/Bangkok, UTC+7)
+
+### เพิ่มปุ่มดาวน์โหลด Quotation PDF และ Cost & Profit PDF รายใบ ในหน้า Quotation List
+
+**คำสั่ง (ยืนยันกับผู้ใช้แล้ว):** ออก PDF ของแต่ละใบได้จากหน้า Quotation List โดยไม่ต้องเข้าหน้าของมัน
+1. Quotation PDF ตัวเดียวกับปุ่ม Export PDF ในหน้าแก้ไข
+2. Cost & Profit PDF ตัวเดียวกับปุ่ม PDF ในหน้า Cost & Profit ใช้เรท **Quoted**
+3. แสดงกับใบ **ทุกสถานะ**
+
+**การเปลี่ยนแปลงทั้งหมด:**
+1. **ไฟล์ใหม่ `src/utils/savedQuotationExports.ts`** (CRLF)
+   - `buildSavedQuotationPdfData(data, issuerName)`: แปลงข้อมูลจาก `api.getQuotation(id)` เป็น `QuotationData` ด้วย logic เดียวกับ `App.tsx` ตอนเปิดใบเพื่อแก้ไข (บรรทัด 435-578), `ctlItemsForPdf` (370-406), `validUntil` (413-428) และ `buildQuotationPayload` (999-1081)
+   - `exportSavedQuotationPDF(id)`: ใช้ชื่อผู้ออกเอกสารจาก `api.getCurrentUser()` ตรวจช่องที่ต้องมีชุดเดียวกับหน้าแก้ไข (Company, Quotation Date, Customer, Job Description, อย่างน้อย 1 Part หรือ Labor) แล้วเรียก `generateQuotationPDF` ตัวเดิม
+   - `costProfitMonthFor(quotation)`: หาเดือนด้วยกฎเดียวกับ backend (`cost-profit.service.ts`): Accepted ใช้ `accepted_at`, Sent ใช้ `sent_at` (แปลงเป็นเดือนตามเวลากรุงเทพ) สถานะอื่น หรือกรณีไม่มีวันที่ ใช้ `issue_date`
+   - `exportSavedCostProfitPDF(id)`: ดึง `api.getCostProfit(month, ทุกสถานะ)` หาใบตาม id แล้วเรียก `generateCostProfitPDF(q, 'quoted')` ตัวเดิม ถ้าไม่พบจะแจ้งข้อผิดพลาด
+   - มี `eslint-disable @typescript-eslint/no-explicit-any` ที่หัวไฟล์ เพราะข้อมูลจาก API ไม่มี type (App.tsx ใช้ `any` แบบเดียวกัน)
+   - คัดลอกตารางราคาน้ำมันตามสถานที่จาก `CTL_LOCATIONS` ใน App.tsx มาเป็น `CTL_LOCATION_FUEL_PRICES` ค่าตรงกันทุกสถานที่ ใช้เฉพาะกรณีแถว gasoline ที่บันทึกไว้ไม่มีเรท
+2. **`src/pages/QuotationList.tsx`**
+   - import `exportSavedCostProfitPDF` และ `exportSavedQuotationPDF`
+   - state ใหม่ `pdfExport` (ใบและชนิดที่กำลังสร้าง) และ `pdfExportError`
+   - ฟังก์ชันใหม่ `handlePdfExport(quotation, kind)`
+   - แถบแดงใหม่ "PDF export: <เลขที่ใบ>: <ข้อความ>"
+   - คอลัมน์ Actions เพิ่มปุ่ม "Quotation PDF" (ทุกคน ทุกสถานะ) และ "C&P PDF" (เฉพาะผู้มีสิทธิ์ `sales.reports.read` เงื่อนไขเดียวกับปุ่ม Cost & Profit เดิม) ระหว่างสร้างขึ้น "Exporting…" และกดปุ่ม PDF อื่นไม่ได้จนกว่าจะเสร็จ
+3. **`src/pages/QuotationList.css`** เพิ่ม `.qt-list .quotation-action-pdf` (กินคอลัมน์ 1-2), `.qt-list .quotation-action-cp-pdf` (คอลัมน์ 3) และสไตล์ตอน disabled ปุ่มจึงเป็น 2 แถว: View | Revise | Cost & Profit แล้วตามด้วย Quotation PDF | C&P PDF
+- **ไม่ได้แตะ:** `App.tsx`, `generateQuotationPDF.ts`, `generateCostProfitPDF.ts`, backend, database, git, dev server
+
+**การตรวจสอบที่ทำจริง:**
+- เทียบโค้ดแปลง stock lines และ external groups กับ `App.tsx` ด้วย diff ที่ตัดช่องว่างออก: ต่างกันแค่การตัดบรรทัด logic ตรงกัน ส่วน CTL คัดลอกมาจากบรรทัด 370-406 และ 533-575
+- test ชั่วคราวผ่าน mock jsPDF และ API (ลบแล้ว ตรวจแล้วว่าไม่มีไฟล์ `zz_` เหลือ):
+  - ใบตัวอย่างได้ `missing=[]`, discount 18, note เป็นค่าที่บันทึกไว้, validUntil 2026-04-13
+  - gasoline ที่ Chalong 2 วันได้ 1000 (ราคา 1070 รวม VAT), labour ที่ override 4800
+  - PDF มีรายการ, Shipping, "Estimated delivery time is 3 - 5 Days.", ชุด CTL และชื่อผู้ออก ชื่อไฟล์ "M/Y Sea Breeze - New Replacement Impeller.pdf"
+  - ไม่มี Job Description: ขึ้น "Cannot export until required fields are complete: Job Description"
+  - กฎเดือน: accepted_at 2026-03-31T18:30Z ได้ 2026-04 (ข้ามเดือนตามเวลากรุงเทพ), sent ได้ 2026-04, sent ที่ไม่มี sent_at ได้ 2026-03 (issue date), draft ได้ 2026-02
+  - `getCostProfit` ถูกเรียกด้วย ("2026-04", ทุกสถานะ) ถ้าไม่พบใบจะขึ้นข้อความแจ้ง
+- `npx tsc -p tsconfig.app.json --noEmit`: ผ่าน (exit 0)
+- `npx vitest run`: ผ่าน 197 ไม่ผ่าน 2 เป็น 2 ตัวเดิมเรื่อง Labor/Labour ที่ไม่ผ่านมาก่อนแล้ว
+- `npx eslint` ไฟล์ใหม่ไม่มี error ส่วน `QuotationList.tsx` มี 1 error (`react-hooks/set-state-in-effect` ที่ `useEffect` โหลดรายการเดิม บรรทัด 258 เลื่อนจากเดิมเพราะมีโค้ดเพิ่มด้านบน) มีมาก่อนแล้ว ไม่ได้แก้
+
+**สิ่งที่ยังไม่ได้ตรวจ:**
+- ยังไม่ได้กดปุ่มจริงในเว็บกับข้อมูลจริง เพราะไม่ได้แตะ dev server และฐานข้อมูลจริง และกฎห้ามใช้ browser แบบ screenshot
+- ยังไม่ได้เทียบไฟล์ PDF จากหน้า List กับไฟล์จากหน้าแก้ไขของใบเดียวกันแบบทีละไบต์ ที่ยืนยันได้คือใช้ logic แปลงข้อมูลเดียวกันและตัวสร้าง PDF ตัวเดียวกัน
+- เส้นทางสร้าง Cost & Profit PDF สำเร็จ (ส่งเข้า `generateCostProfitPDF`) ทดสอบด้วย mock แค่กรณีไม่พบใบ แต่ตัวสร้าง PDF เป็นตัวเดียวกับที่หน้า Cost & Profit ใช้อยู่แล้ว
+
+**ความเสี่ยงที่ควรรู้:**
+- โค้ดแปลงข้อมูลซ้ำกับ `App.tsx` ถ้าวันหน้าแก้วิธีโหลดหรือคำนวณใน App.tsx ต้องแก้ `savedQuotationExports.ts` ตามด้วย ไม่เช่นนั้น PDF จากหน้า List จะไม่ตรงกับหน้าแก้ไข
+
+**ปัญหาที่พบนอกคำสั่ง (รายงานเท่านั้น ไม่ได้แก้):**
+- ปุ่มลิงก์ Cost & Profit เดิมในหน้า List (`getCostProfitHref` ใน `QuotationList.tsx`) ส่งเดือนจาก **issue date** แต่รายงาน Cost & Profit จัดเดือนตามวันที่ Accept หรือ Sent ใบที่ Accept หรือ Sent คนละเดือนกับวันออกใบจึงอาจไม่พบเมื่อกดลิงก์นั้น
+- `useEffect` โหลดรายการใน `QuotationList.tsx` ติด eslint `react-hooks/set-state-in-effect` (มีมาก่อน)
+- backend `findAllList` มี `LIMIT 200` หน้า List จึงแสดงได้สูงสุด 200 ใบ (รายงานไว้แล้วครั้งก่อน)
+
+## 2026-12-21 09:12:19 (Asia/Bangkok, UTC+7)
+
+### Quotation List "Export PDF" (list-level reports): built by misunderstanding, then fully reverted
+
+**What happened:** the user asked to get the Quotation PDF and the Cost & Profit PDF from the Quotation List page. I misunderstood this as two list-level summary reports (one table of all filtered quotations) and built them. The user clarified that they want each quotation's own Quotation PDF and Cost & Profit PDF, downloadable from its row without opening its page. Per the standing rule (anything not ordered must be restored), all of the list-report work was reverted on the user's instruction.
+
+**Changes that were made and then reverted (net change in the project: none):**
+1. `src/utils/generateQuotationListReports.ts`: new file (list-level Quotation Report and Cost & Profit Report PDF builders). **Deleted.**
+2. `src/pages/QuotationList.tsx`: 4 edits (report-builder import; 3 state hooks `exportMenuOpen`/`exporting`/`exportError`; `canExportCostProfit`, outside-click `useEffect` and `handleExport`; an "Export PDF ▾" menu wrapped with the result count in a new `quotation-list-toolbar-right` div, plus an `exportError` alert). **All 4 reverted** with exact reverse edits.
+3. `src/pages/QuotationList.css`: appended styles `.quotation-list-toolbar-right`, `.quotation-export`, `.quotation-export-menu`. **Removed.** The first removal left a stray `CRLF . CRLF` (5 bytes) at the end of the file. I removed it, so the file again ends with `}` CRLF, matching the `od` dump taken before the append. 22265 bytes, CRLF.
+4. Temporary test files `src/utils/zz_scratch_*.test.ts` were created and deleted in the same command each time. None remain (checked).
+5. Test PDFs were written only to the session scratchpad, outside the project.
+
+**Verification of the revert (actually run):**
+- `QuotationList.tsx`: 734 lines (same as the original read), CRLF. The edited regions (imports at lines 1-4, state near line 158, `selectedCompanyName` near line 324, toolbar/result count near lines 495-503) read identically to the original content I read before editing. A grep for every identifier I added (`exportMenu`, `exporting`, `exportError`, `ListReport`, `toolbar-right`, `quotation-export`) finds nothing in the .tsx or .css.
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0 after the revert.
+- **Not verifiable byte-for-byte:** I had no pre-edit backup of `QuotationList.tsx`/`QuotationList.css`, and git was not used (per instruction). The checks above are by content and line count, not by hash.
+
+**Untouched:** backend, database, git, dev servers, and the earlier Estimated Delivery changes (`estimatedDelivery.ts`, `generateQuotationPDF.ts`), which remain as reported below.
+
+**Noticed outside the order (reported, NOT fixed):**
+- `npx eslint src/pages/QuotationList.tsx` reports `react-hooks/set-state-in-effect` on the existing initial-load `useEffect` (`loadQuotations()` at line ~240). This already existed and is not from my edits.
+- The backend list query (`ems-backend/.../quotations.service.ts` `findAllList`) has `LIMIT 200`, so the Quotation List never shows more than 200 quotations.
+
+**Next (awaiting the user's confirmation, nothing started):** per-row buttons on the Quotation List to download that quotation's own Quotation PDF and Cost & Profit PDF.
+
 ## 2026-12-19 16:24:20 (Asia/Bangkok, UTC+7)
 
 ### Estimated Delivery in PDF: dropdown units + italic (follow-up to the report below)
