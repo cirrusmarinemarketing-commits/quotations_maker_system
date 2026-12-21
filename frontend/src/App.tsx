@@ -1364,9 +1364,12 @@ function App() {
           <div className="page-header-actions">
             <button
               type="button"
-              className="btn btn-outline"
+              className="btn btn-outline qt-list-nav-btn"
               onClick={openQuotationList}
             >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" />
+              </svg>
               Quotation List
             </button>
 
@@ -1382,8 +1385,15 @@ function App() {
 
             {api.mode === 'ems' && (
               <>
-                <a href={EMS_FRONTEND_URL} className="btn btn-outline qt-back-link">
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#334155" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" /></svg>
+                <a
+                  href={EMS_FRONTEND_URL}
+                  className="btn btn-outline qt-back-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12.5 9.25v3.25a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3.25" />
+                  </svg>
                   Back to Cirrus
                 </a>
 
@@ -1393,6 +1403,9 @@ function App() {
                     className="btn btn-outline qt-logout-btn"
                     onClick={handleLogout}
                   >
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M6 2.5H3.5A1 1 0 0 0 2.5 3.5v9a1 1 0 0 0 1 1H6M10.5 11.5 14 8l-3.5-3.5M14 8H6" />
+                    </svg>
                     Log out
                   </button>
                 </span>

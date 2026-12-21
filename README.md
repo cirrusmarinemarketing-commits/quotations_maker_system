@@ -21,6 +21,20 @@ Frontend ใช้ React, TypeScript และ Vite ส่วนโหมด EMS
 
 เพิ่มรายการพร้อมวันที่ไว้ด้านบนของบันทึกนี้ทุกครั้งที่มีการเปลี่ยนแปลง โดยระบุสิ่งที่เปลี่ยน ผลการตรวจสอบ และข้อจำกัดที่ยังค้าง
 
+### 2026-12-21 — ปรับ Layout และเมนูจุดสามจุดหน้า Quotation List
+
+- ย้ายปุ่ม `Quotation PDF` และ `C&P PDF` เข้าไปในเมนูจุดสามจุด (`⋮`) พร้อมไอคอน และคง `View`, `Revise` (ตามสิทธิ์) และ `Cost & Profit` ไว้ในแถวเดียว
+- ปรับ layout เป็น Clean Compact Table (7 คอลัมน์): รวม `Created By` ไว้ใต้ `Dates`, ขยายความกว้างหน้าจาก `1440px` เป็น `1680px`, และขยายพื้นที่ให้คอลัมน์ `Job Description` (คงขนาดหัวแถบและการ์ดสรุป 6 ใบเต็มขนาดเดิม)
+- ปรับลำดับความสำคัญทางสายตา (visual hierarchy): เน้นเลขใบเสนอราคา, ชื่อลูกค้า, ยอดรวม (`Total`), การ์ดสถานะที่เลือกอยู่ และปุ่ม `View` เป็นจุดหลัก พร้อมลดน้ำหนักสี/ขนาดข้อมูลรอง (`Issued`/`Valid until`/`By`, ปุ่ม `Cost & Profit`, และปุ่ม `⋮`)
+- ปรับลิงก์ **Back to Cirrus** (`EMS_FRONTEND_URL` ใน `frontend/src/services/api.ts` และ `VITE_EMS_FRONTEND_URL` ใน `frontend/.env`) ให้ชี้ไปที่ `https://cirrus-ems-frontend.vercel.app/` และเปิดในแท็บใหม่ (`target="_blank" rel="noopener noreferrer"`)
+- ปรับแถบปุ่มหัวหน้า Quotation List, New/Edit Quotation และปุ่มย้อนกลับหน้า Quotations ตามแนวทาง `ui-ux-pro-max` (แยกไอคอนไม่ซ้ำกัน: List สำหรับ `Quotation List`, External Link สำหรับ `Back to Cirrus`, และ Log-out สำหรับ `Log out` ด้วย SVG 16×16 `currentColor` stroke 1.6 สม่ำเสมอ, เส้นคั่นกลุ่มนำทาง/บัญชีกับกลุ่มคำสั่งหน้า, และปรับความคมชัด/ลำดับความเด่นบนพื้น navy)
+- เพิ่ม pagination ฝั่ง frontend หน้า Quotation List (เลือกแสดง `15 / 30 / 50` รายการต่อหน้า, ปุ่ม `Previous` / `Next`, ตัวบอกหน้า, รีเซ็ตกลับหน้า 1 เมื่อเปลี่ยนตัวกรอง/sort/page size และเลื่อนขึ้นบนตารางอัตโนมัติ)
+- เพิ่ม UX เสริมหน้า Quotation List: spinner บนปุ่ม `⋮` ระหว่าง export PDF, เปิดเมนูขึ้นด้านบนอัตโนมัติสำหรับ 2 แถวท้าย, เรียงลำดับหัวตาราง (`Dates / Created By` และ `Total`), loading skeleton 6 แถวแทนข้อความรอโหลด และ hover/focus popover สำหรับ `Job Description` ที่ยาวเกิน 2 บรรทัด
+- ปรับแถบนำทางส่วนย่อย (`.qt-section-nav`) ใต้หัวหน้า New Quotation ให้กลมกลืนกับธีม Navy + Sky จัด `Details` ชิดขอบซ้ายตรงกับหัวข้อ/การ์ด และวาง `Review & save` ชิดขวาตรงกับคอลัมน์ `Summary`
+- ปรับหน้า Login (`LoginScreen.tsx` / `index.css`): ย้ายปุ่ม Show/Hide password จากเหนือช่องกรอกเข้ามาอยู่ในช่อง Password ด้านขวาเป็นไอคอนรูปตา (Eye / Eye-Off) และเปลี่ยนโลโก้เป็นไฟล์ความละเอียดสูงที่ครอปพอดี (`frontend/src/assets/cirrus-logo-hd.png`)
+- แก้เฉพาะ `frontend/src/pages/QuotationList.tsx`, `frontend/src/pages/QuotationList.css`, `frontend/src/pages/CostAndProfitPage.tsx`, `frontend/src/pages/LoginScreen.tsx`, `frontend/src/index.css`, `frontend/src/App.tsx`, `frontend/src/services/api.ts` และ `frontend/.env` โดยรักษา API และสิทธิ์เดิม
+- **ผลตรวจ**: `npm run build` (`tsc -b && vite build`) ผ่าน และ `npx vitest run src/pages/QuotationList.test.ts` ผ่าน 5/5 เทสต์ (ทั้งชุดเดิมมี 2 เทสต์ที่ไม่ผ่านใน `src/utils/quotationPdfConfig.test.ts` เรื่องตัวสะกด `Labour`/`Labor` ซึ่งไม่เกี่ยวกับการแก้ไขนี้)
+
 ### 2026-11-21 — เตรียม GitHub
 
 - เพิ่มกฎ Git เพื่อกันไฟล์ `.env` และ `.env.*` ทุกโฟลเดอร์ รวมถึง `.env.example` ออกจาก repository และกัน dependencies, ไฟล์ build และ archive ภายในเครื่อง

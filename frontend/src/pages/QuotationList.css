@@ -532,8 +532,8 @@
    ==================================================================== */
 
 .qt-list.quotation-list-page {
-  max-width: 1440px;
-  padding: 24px;
+  max-width: 1680px;
+  padding: 24px 24px 36px;
   background: #EDF2F8;
   color: #0F172A;
 }
@@ -551,7 +551,7 @@
 .qt-list .quotation-list-header {
   flex-wrap: wrap;
   gap: 16px;
-  /* Bleeds to the edges of this page's own 1440px/24px-padded container
+  /* Bleeds to the edges of this page's own container
      (not the raw viewport) -- see progress_log_v2.md for why. */
   margin: -24px -24px 24px;
   padding: 32px 24px;
@@ -571,16 +571,35 @@
   font-size: 13px;
 }
 
+.qt-list .quotation-list-header-actions {
+  gap: 10px;
+}
+
 .qt-list .quotation-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 44px;
-  padding: 0 16px;
+  gap: 7px;
+  height: 40px;
+  padding: 0 14px;
   border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.qt-list .quotation-btn svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.qt-list .quotation-header-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .qt-list .quotation-btn-secondary {
@@ -593,15 +612,54 @@
   background: #F8FAFC;
 }
 
+.qt-list .quotation-btn-back {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #E2E8F0;
+  text-decoration: none;
+}
+
+.qt-list .quotation-btn-back:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+}
+
+.qt-list .quotation-btn-logout {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #CBD5E1;
+}
+
+.qt-list .quotation-btn-logout:hover {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.12);
+  color: #FECACA;
+}
+
+.qt-list .quotation-btn-header-secondary {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.10);
+  color: #F8FAFC;
+}
+
+.qt-list .quotation-btn-header-secondary:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
 .qt-list .quotation-btn-primary {
-  border-color: #0369A1;
-  background: #0369A1;
+  border-color: #0284C7;
+  background: #0284C7;
   color: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .qt-list .quotation-btn-primary:hover {
-  background: #075985;
-  border-color: #075985;
+  background: #0369A1;
+  border-color: #0369A1;
 }
 
 .qt-list .quotation-btn-ghost {
@@ -623,6 +681,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
+  margin-bottom: 18px;
 }
 
 .qt-list .quotation-stat-card {
@@ -641,6 +700,10 @@
   box-shadow: inset 0 0 0 1px #0284c7;
 }
 
+.qt-list .quotation-stat-card[aria-pressed="true"] strong {
+  color: #0369A1;
+}
+
 .qt-list .quotation-stat-card:hover {
   border-color: #BAE6FD;
   box-shadow: 0 8px 20px -14px rgba(3, 105, 161, 0.45);
@@ -656,9 +719,10 @@
 }
 
 .qt-list .quotation-stat-card strong {
+  color: #0B1F3A;
   font-size: 28px;
   line-height: 36px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -806,19 +870,18 @@
 /* ---------- Table ---------- */
 
 .qt-list .quotation-table {
-  min-width: 1320px;
+  min-width: 1180px;
   table-layout: fixed;
   font-size: 14px;
 }
 
 .qt-list .quotation-table th:nth-child(1) { width: 11%; }
-.qt-list .quotation-table th:nth-child(2) { width: 11%; }
-.qt-list .quotation-table th:nth-child(3) { width: 14%; }
-.qt-list .quotation-table th:nth-child(4) { width: 12%; }
+.qt-list .quotation-table th:nth-child(2) { width: 13%; }
+.qt-list .quotation-table th:nth-child(3) { width: 23%; }
+.qt-list .quotation-table th:nth-child(4) { width: 16%; }
 .qt-list .quotation-table th:nth-child(5) { width: 10%; }
-.qt-list .quotation-table th:nth-child(6) { width: 10%; }
-.qt-list .quotation-table th:nth-child(7) { width: 11%; }
-.qt-list .quotation-table th:nth-child(8) { width: 21%; }
+.qt-list .quotation-table th:nth-child(6) { width: 11%; }
+.qt-list .quotation-table th:nth-child(7) { width: 16%; }
 
 .qt-list .quotation-table-wrapper {
   overflow: visible;
@@ -832,7 +895,7 @@
 
 .qt-list .quotation-table thead th {
   height: auto;
-  padding: 12px;
+  padding: 12px 14px;
   white-space: normal;
   font-size: 11px;
   line-height: 16px;
@@ -844,28 +907,49 @@
 }
 
 .qt-list .quotation-table thead th:first-child {
-  padding-left: 16px;
+  padding-left: 20px;
 }
 
 .qt-list .quotation-table thead th:last-child {
-  padding-right: 16px;
+  padding-right: 20px;
 }
 
 .qt-list .quotation-table tbody td {
   height: auto;
-  padding: 14px 12px;
+  padding: 14px;
   vertical-align: middle;
   border-bottom-color: #F1F5F9;
   color: #334155;
   font-size: 13px;
 }
 
+.qt-list .quotation-table tbody td:first-child {
+  padding-left: 20px;
+}
+
+.qt-list .quotation-table tbody td:last-child {
+  padding-right: 20px;
+}
+
+.qt-list .quotation-table th.quotation-table-number,
+.qt-list .quotation-table td.quotation-table-number {
+  text-align: left !important;
+  padding-right: 14px;
+}
+
+.qt-list .quotation-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
 .qt-list .quotation-table tbody tr:hover {
-  background: #F8FAFC;
+  background: #F1F5F9;
 }
 
 .qt-list .quotation-number {
   color: #0369A1;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .qt-list .qt-list-cell-sub-wrap {
@@ -876,19 +960,67 @@
   display: block;
   margin-top: 4px;
   color: #64748B;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .qt-list .quotation-customer strong {
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 600;
   color: #0F172A;
+}
+
+.qt-list .quotation-job-desc-wrap {
+  position: relative;
+}
+
+.qt-list .quotation-job-desc-wrap.has-popover .quotation-job-description {
+  cursor: default;
+}
+
+.qt-list .quotation-job-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  width: max-content;
+  max-width: 360px;
+  padding: 10px 12px;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-word;
+  box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+}
+
+.qt-list .quotation-job-popover-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform: translateY(-4px);
+}
+
+.qt-list .quotation-job-desc-wrap:hover .quotation-job-popover,
+.qt-list .quotation-job-desc-wrap:focus-within .quotation-job-popover {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .qt-list .quotation-job-description {
   display: -webkit-box;
-  max-width: 340px;
+  max-width: none;
   overflow: hidden;
   color: #334155;
+  font-size: 13px;
+  line-height: 1.45;
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -898,6 +1030,8 @@
   display: flex;
   gap: 6px;
   align-items: baseline;
+  color: #475569;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
@@ -905,10 +1039,23 @@
   margin-top: 4px;
 }
 
-.qt-list .quotation-date-line span {
-  width: 62px;
-  color: #64748b;
-  font-size: 12px;
+.qt-list .quotation-date-line > span:first-child {
+  flex: 0 0 60px;
+  width: 60px;
+  color: #94A3B8;
+  font-size: 11.5px;
+}
+
+.qt-list .quotation-date-by .quotation-created-by {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  max-width: none;
+  overflow: hidden;
+  color: #64748B;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .quotation-visually-hidden {
@@ -929,7 +1076,9 @@
 
 .qt-list .quotation-table-number strong {
   color: #0F172A;
-  font-weight: 600;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -960,10 +1109,10 @@
 /* ---------- Status control ---------- */
 
 .qt-list .quotation-status-control {
-  width: 132px;
-  height: 36px;
+  width: 120px;
+  height: 34px;
   min-width: 0;
-  padding: 0 30px 0 28px;
+  padding: 0 28px 0 26px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -1021,34 +1170,148 @@
 }
 
 .qt-list .quotation-row-actions {
-  display: grid;
-  grid-template-columns: 50px 58px minmax(118px, 1fr);
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.qt-list .quotation-more-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.qt-list .quotation-more-button {
+  width: 34px;
+  padding: 0;
+  border-color: #E2E8F0;
+  color: #64748B;
+}
+
+.qt-list .quotation-more-button:hover:not(:disabled) {
+  border-color: #CBD5E1;
+  background: #F8FAFC;
+  color: #0F172A;
+}
+
+.qt-list .quotation-more-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.qt-list .quotation-more-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.qt-list .quotation-more-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  background: #FFFFFF;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+}
+
+.qt-list .quotation-more-dropdown-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.qt-list .quotation-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #CBD5E1;
+  border-top-color: #0369A1;
+  border-radius: 50%;
+  animation: quotation-spin 0.7s linear infinite;
+}
+
+@keyframes quotation-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.qt-list .quotation-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.qt-list .quotation-sort-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  opacity: 0.55;
+}
+
+.qt-list .quotation-sort-btn:hover {
+  color: #0F172A;
+}
+
+.qt-list .quotation-sort-btn:hover svg {
+  opacity: 0.9;
+}
+
+.qt-list .quotation-sort-btn.is-active {
+  color: #0369A1;
+}
+
+.qt-list .quotation-sort-btn.is-active svg {
+  opacity: 1;
+}
+
+.qt-list .quotation-more-item {
+  display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.qt-list .quotation-action-view {
-  grid-column: 1;
+.qt-list .quotation-more-item svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  color: #64748B;
 }
 
-.qt-list .quotation-action-revise {
-  grid-column: 2;
+.qt-list .quotation-more-item:hover:not(:disabled) {
+  background: #F1F5F9;
+  color: #0369A1;
 }
 
-.qt-list .quotation-cost-profit-button {
-  grid-column: 3;
+.qt-list .quotation-more-item:hover:not(:disabled) svg {
+  color: #0369A1;
 }
 
-.qt-list .quotation-action-pdf {
-  grid-column: 1 / span 2;
-}
-
-.qt-list .quotation-action-cp-pdf {
-  grid-column: 3;
-}
-
-.qt-list .quotation-action-pdf:disabled,
-.qt-list .quotation-action-cp-pdf:disabled {
+.qt-list .quotation-more-item:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -1057,14 +1320,27 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
-  padding: 0 4px;
+  height: 34px;
+  padding: 0 10px;
   border-radius: 8px;
   border-color: #CBD5E1;
   color: #0F172A;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.qt-list .quotation-action-view {
+  border-color: #BAE6FD;
+  background: #F0F9FF;
+  color: #0369A1;
+  font-weight: 600;
+}
+
+.qt-list .quotation-action-view:hover {
+  border-color: #0369A1;
+  background: #0369A1;
+  color: #FFFFFF;
 }
 
 .qt-list .quotation-cost-profit-button {
@@ -1072,13 +1348,14 @@
   align-items: center;
   gap: 4px;
   border-color: transparent;
-  color: #0369A1;
+  background: transparent;
+  color: #475569;
   text-decoration: none;
 }
 
 .qt-list .quotation-cost-profit-button:hover {
   background: #F0F9FF;
-  color: #075985;
+  color: #0369A1;
   border-color: #BAE6FD;
 }
 
@@ -1095,12 +1372,158 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Pagination ---------- */
+
+.qt-list .quotation-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid #E2E8F0;
+  border-radius: 0 0 12px 12px;
+  background: #F8FAFC;
+}
+
+.qt-list .quotation-pagination-info {
+  color: #64748B;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-list .quotation-pagination-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.qt-list .quotation-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748B;
+  font-size: 13px;
+}
+
+.qt-list .quotation-page-size select {
+  height: 32px;
+  padding: 0 26px 0 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 7px;
+  background-color: #FFFFFF;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 500;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.qt-list .quotation-page-size select:hover {
+  border-color: #94A3B8;
+}
+
+/* ---------- Loading Skeleton ---------- */
+
+.qt-list .quotation-skeleton {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+  background-size: 200% 100%;
+  animation: quotation-shimmer 1.3s ease-in-out infinite;
+}
+
+.qt-list .quotation-skeleton + .quotation-skeleton {
+  margin-top: 8px;
+}
+
+.qt-list .quotation-skeleton-sm { width: 55%; height: 10px; }
+.qt-list .quotation-skeleton-md { width: 78%; }
+.qt-list .quotation-skeleton-lg { width: 88%; height: 14px; }
+.qt-list .quotation-skeleton-full { width: 96%; }
+.qt-list .quotation-skeleton-chip { width: 36px; height: 20px; border-radius: 6px; }
+.qt-list .quotation-skeleton-pill { width: 112px; height: 34px; border-radius: 6px; }
+.qt-list .quotation-skeleton-actions { width: 100%; height: 34px; border-radius: 8px; }
+
+@keyframes quotation-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qt-list .quotation-spinner,
+  .qt-list .quotation-skeleton {
+    animation: none;
+  }
+
+  .qt-list .quotation-job-popover {
+    transition: none;
+    transform: none;
+  }
+}
+
+.qt-list .quotation-pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qt-list .quotation-pagination-page {
+  padding: 0 4px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-list .quotation-pagination-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.qt-list .quotation-pagination-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+}
+
+.qt-list .quotation-pagination-btn:hover:not(:disabled) {
+  border-color: #BAE6FD;
+  background: #F0F9FF;
+  color: #0369A1;
+}
+
+.qt-list .quotation-pagination-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 @media (max-width: 760px) {
   .qt-list .quotation-list-header-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     width: 100%;
+  }
+
+  .qt-list .quotation-header-divider {
+    display: none;
   }
 
   .qt-list .quotation-list-header-actions .quotation-btn {

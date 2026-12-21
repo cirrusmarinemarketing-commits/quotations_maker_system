@@ -351,7 +351,12 @@ export default function CostAndProfitPage() {
 
       <header className="cp-header">
         <div className="cp-title-block">
-          <a className="cp-back" href="/?page=quotations">← Quotations</a>
+          <a className="cp-back" href="/?page=quotations">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M13 8H3M7 4 3 8l4 4" />
+            </svg>
+            Back to Quotations
+          </a>
           <div className="cp-caption">Sales · Reports</div>
           <h1 className="cp-h1">Cost &amp; Profit by project</h1>
           <p className="cp-subtitle">Gross profit from quotations.</p>
@@ -911,8 +916,9 @@ function projectKey(project: CostProfitProject): string {
 
 const CSS = `
 .cp-page { background:#F3F4F6; color:#1B2559; min-height:100vh; max-width:1564px; margin:0 auto; padding:32px 40px 56px; font-family: var(--font-ui, 'Inter', system-ui, sans-serif); }
-.cp-back { display:inline-block; margin-bottom:14px; color:#0369a1; font-size:13px; font-weight:600; text-decoration:none; }
-.cp-back:hover { color:#075985; text-decoration:underline; }
+.cp-back { display:inline-flex; align-items:center; gap:6px; align-self:flex-start; height:34px; padding:0 12px; margin-bottom:12px; border:1px solid #CBD5E1; border-radius:8px; background:#FFFFFF; color:#0369a1; font-size:13px; font-weight:600; text-decoration:none; transition:background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.cp-back svg { flex:0 0 16px; }
+.cp-back:hover { background:#F0F9FF; border-color:#7DD3FC; color:#075985; text-decoration:none; }
 .cp-back:focus-visible { outline:2px solid #0284c7; outline-offset:3px; }
 .cp-page .cp-num { font-variant-numeric: tabular-nums; text-align:right; font-weight:400; }
 .cp-header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:18px; align-items:flex-end; }

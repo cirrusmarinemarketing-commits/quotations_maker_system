@@ -60,7 +60,7 @@ const EMS_ROOT = (import.meta.env.VITE_EMS_API_URL as string | undefined) || cur
 const EMS_BASE = `${EMS_ROOT}/api/v1/ems`
 
 export const EMS_FRONTEND_URL =
-  (import.meta.env.VITE_EMS_FRONTEND_URL as string | undefined) || currentOriginBase(5174)
+  (import.meta.env.VITE_EMS_FRONTEND_URL as string | undefined) || 'https://cirrus-ems-frontend.vercel.app/'
 
 const TOKEN_KEY = 'qt_ems_token'
 const PERMISSIONS_KEY = 'qt_ems_permissions'

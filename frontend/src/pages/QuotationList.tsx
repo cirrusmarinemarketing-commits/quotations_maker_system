@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, hasPermission, type Company } from '../services/api'
 import { getCreatedByName } from './quotationListHelpers'
 import { exportSavedCostProfitPDF, exportSavedQuotationPDF } from '../utils/savedQuotationExports'
@@ -49,6 +49,10 @@ const STATUS_OPTIONS = [
   { value: 'rejected', label: 'Rejected' },
   { value: 'expired', label: 'Expired' },
 ]
+
+const PAGE_SIZE_OPTIONS = [15, 30, 50] as const
+
+type SortOption = 'default' | 'date-desc' | 'date-asc' | 'total-desc' | 'total-asc'
 
 function formatDate(value?: string | null) {
   if (!value) return '-'
@@ -159,6 +163,35 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
   const [companiesError, setCompaniesError] = useState('')
   const [pdfExport, setPdfExport] = useState<{ id: string; kind: 'quotation' | 'cost-profit' } | null>(null)
   const [pdfExportError, setPdfExportError] = useState('')
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(15)
+  const [sortBy, setSortBy] = useState<SortOption>('default')
+  const listCardRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!openMenuId) return
+
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target?.closest('.quotation-more-menu')) {
+        setOpenMenuId(null)
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenMenuId(null)
+      }
+    }
+
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [openMenuId])
 
   const loadQuotations = async () => {
     try {
@@ -313,6 +346,59 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
     })
   }, [companyFilteredQuotations, search, statusFilter, dateFrom, dateTo])
 
+  const toggleSort = (column: 'date' | 'total') => {
+    setSortBy((current) => {
+      if (column === 'date') {
+        if (current === 'date-desc') return 'date-asc'
+        if (current === 'date-asc') return 'default'
+        return 'date-desc'
+      }
+      if (current === 'total-desc') return 'total-asc'
+      if (current === 'total-asc') return 'default'
+      return 'total-desc'
+    })
+  }
+
+  const sortedQuotations = useMemo(() => {
+    if (sortBy === 'default') return filteredQuotations
+    const copy = [...filteredQuotations]
+    if (sortBy === 'date-desc' || sortBy === 'date-asc') {
+      const dir = sortBy === 'date-desc' ? -1 : 1
+      copy.sort((a, b) => {
+        const da = getIssueDate(a) || ''
+        const db = getIssueDate(b) || ''
+        return da.localeCompare(db) * dir
+      })
+    } else {
+      const dir = sortBy === 'total-desc' ? -1 : 1
+      copy.sort((a, b) => (Number(a.total || 0) - Number(b.total || 0)) * dir)
+    }
+    return copy
+  }, [filteredQuotations, sortBy])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search, companyFilter, statusFilter, dateFrom, dateTo, sortBy, pageSize])
+
+  const totalPages = Math.max(1, Math.ceil(sortedQuotations.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const startIndex = (safePage - 1) * pageSize
+  const paginatedQuotations = sortedQuotations.slice(startIndex, startIndex + pageSize)
+  const showingStart = sortedQuotations.length === 0 ? 0 : startIndex + 1
+  const showingEnd = Math.min(startIndex + pageSize, sortedQuotations.length)
+
+  const goToPage = (nextPage: number) => {
+    setOpenMenuId(null)
+    setCurrentPage(nextPage)
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    listCardRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
+  }
+
   const clearDateFilters = () => {
     setDateFrom('')
     setDateTo('')
@@ -353,27 +439,45 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
 
         <div className="quotation-list-header-actions">
           {backToCirrusUrl && (
-            <a className="quotation-btn quotation-btn-ghost" href={backToCirrusUrl}>
-              ← Back to Cirrus
+            <a
+              className="quotation-btn quotation-btn-back"
+              href={backToCirrusUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12.5 9.25v3.25a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3.25" />
+              </svg>
+              Back to Cirrus
             </a>
           )}
 
           {onLogout && (
             <button
               type="button"
-              className="quotation-btn quotation-btn-ghost"
+              className="quotation-btn quotation-btn-logout"
               onClick={onLogout}
             >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 2.5H3.5A1 1 0 0 0 2.5 3.5v9a1 1 0 0 0 1 1H6M10.5 11.5 14 8l-3.5-3.5M14 8H6" />
+              </svg>
               Log out
             </button>
           )}
 
+          {(backToCirrusUrl || onLogout) && (
+            <span className="quotation-header-divider" aria-hidden="true" />
+          )}
+
           <button
             type="button"
-            className="quotation-btn quotation-btn-secondary"
+            className="quotation-btn quotation-btn-header-secondary"
             onClick={refreshList}
             disabled={loading}
           >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 3v3.5H10" />
+            </svg>
             Refresh
           </button>
 
@@ -383,7 +487,10 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
               className="quotation-btn quotation-btn-primary"
               onClick={onCreate}
             >
-              + New Quotation
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M8 3.25v9.5M3.25 8h9.5" />
+              </svg>
+              New Quotation
             </button>
           )}
         </div>
@@ -412,7 +519,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
         ))}
       </div>
 
-      <div className="quotation-list-card">
+      <div className="quotation-list-card" ref={listCardRef}>
         <div className="quotation-list-toolbar">
           <div className="quotation-list-toolbar-left">
             <div className="quotation-search">
@@ -522,7 +629,53 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
         {companiesError && <div className="quotation-list-error" role="alert">Company filter: {companiesError}</div>}
 
         {loading ? (
-          <div className="quotation-list-message" role="status">Loading quotations…</div>
+          <div className="quotation-table-wrapper" role="status" aria-label="Loading quotations">
+            <table className="quotation-table quotation-skeleton-table" aria-hidden="true">
+              <thead>
+                <tr>
+                  <th>Quotation / Company</th>
+                  <th>Customer / Vessel</th>
+                  <th>Job Description</th>
+                  <th>Dates / Created By</th>
+                  <th>Status</th>
+                  <th className="quotation-table-number">Total</th>
+                  <th><span className="quotation-visually-hidden">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-lg" />
+                      <div className="quotation-skeleton quotation-skeleton-chip" />
+                    </td>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-md" />
+                      <div className="quotation-skeleton quotation-skeleton-sm" />
+                    </td>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-full" />
+                      <div className="quotation-skeleton quotation-skeleton-md" />
+                    </td>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-md" />
+                      <div className="quotation-skeleton quotation-skeleton-md" />
+                      <div className="quotation-skeleton quotation-skeleton-sm" />
+                    </td>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-pill" />
+                    </td>
+                    <td className="quotation-table-number">
+                      <div className="quotation-skeleton quotation-skeleton-md" />
+                    </td>
+                    <td className="quotation-view-cell">
+                      <div className="quotation-skeleton quotation-skeleton-actions" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : loadError ? (
           <div className="quotation-list-empty">
             <div role="alert">
@@ -563,16 +716,61 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                   <th>Quotation / Company</th>
                   <th>Customer / Vessel</th>
                   <th>Job Description</th>
-                  <th>Dates</th>
-                  <th>Created By</th>
+                  <th aria-sort={sortBy === 'date-asc' ? 'ascending' : sortBy === 'date-desc' ? 'descending' : 'none'}>
+                    <button
+                      type="button"
+                      className={`quotation-sort-btn${sortBy.startsWith('date') ? ' is-active' : ''}`}
+                      onClick={() => toggleSort('date')}
+                    >
+                      Dates / Created By
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {sortBy === 'date-asc' ? (
+                          <path d="M4.5 10 8 6.5 11.5 10" />
+                        ) : sortBy === 'date-desc' ? (
+                          <path d="M4.5 6 8 9.5 11.5 6" />
+                        ) : (
+                          <>
+                            <path d="M5 6.5 8 3.5l3 3" />
+                            <path d="M5 9.5 8 12.5l3-3" />
+                          </>
+                        )}
+                      </svg>
+                    </button>
+                  </th>
                   <th>Status</th>
-                  <th className="quotation-table-number">Total</th>
+                  <th
+                    className="quotation-table-number"
+                    aria-sort={sortBy === 'total-asc' ? 'ascending' : sortBy === 'total-desc' ? 'descending' : 'none'}
+                  >
+                    <button
+                      type="button"
+                      className={`quotation-sort-btn${sortBy.startsWith('total') ? ' is-active' : ''}`}
+                      onClick={() => toggleSort('total')}
+                    >
+                      Total
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {sortBy === 'total-asc' ? (
+                          <path d="M4.5 10 8 6.5 11.5 10" />
+                        ) : sortBy === 'total-desc' ? (
+                          <path d="M4.5 6 8 9.5 11.5 6" />
+                        ) : (
+                          <>
+                            <path d="M5 6.5 8 3.5l3 3" />
+                            <path d="M5 9.5 8 12.5l3-3" />
+                          </>
+                        )}
+                      </svg>
+                    </button>
+                  </th>
                   <th><span className="quotation-visually-hidden">Actions</span></th>
                 </tr>
               </thead>
 
               <tbody>
-                {filteredQuotations.map((quotation) => {
+                {paginatedQuotations.map((quotation, rowIndex) => {
+                  const openUpward = paginatedQuotations.length > 2 && rowIndex >= paginatedQuotations.length - 2
+                  const jobDesc = getJobDescription(quotation)
+                  const hasLongJobDesc = jobDesc !== '-' && jobDesc.length > 65
                   const status = quotation.status.toLowerCase()
                   const isUpdating = updatingId === quotation.id
                   // Implement -- Quotation Permissions & Accepted
@@ -637,23 +835,34 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                       </td>
 
                       <td>
-                        <span
-                          className="quotation-job-description"
-                          title={getJobDescription(quotation)}
-                        >
-                          {getJobDescription(quotation)}
-                        </span>
+                        <div className={`quotation-job-desc-wrap${hasLongJobDesc ? ' has-popover' : ''}`}>
+                          <span
+                            className="quotation-job-description"
+                            tabIndex={hasLongJobDesc ? 0 : undefined}
+                            title={hasLongJobDesc ? undefined : jobDesc}
+                          >
+                            {jobDesc}
+                          </span>
+                          {hasLongJobDesc && (
+                            <div
+                              className={`quotation-job-popover${openUpward ? ' quotation-job-popover-up' : ''}`}
+                              role="tooltip"
+                            >
+                              {jobDesc}
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       <td>
                         <div className="quotation-date-line"><span>Issued</span> {formatDate(getIssueDate(quotation))}</div>
                         <div className="quotation-date-line"><span>Valid until</span> {formatDate(getValidUntil(quotation))}</div>
-                      </td>
-
-                      <td>
-                        <span className="quotation-created-by">
-                          {getCreatedByName(quotation)}
-                        </span>
+                        <div className="quotation-date-line quotation-date-by">
+                          <span>By</span>
+                          <span className="quotation-created-by" title={getCreatedByName(quotation)}>
+                            {getCreatedByName(quotation)}
+                          </span>
+                        </div>
                       </td>
 
                       <td>
@@ -737,27 +946,96 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                           </a>
                         )}
 
-                        <button
-                          type="button"
-                          className="quotation-view-button quotation-action-pdf"
-                          onClick={() => void handlePdfExport(quotation, 'quotation')}
-                          disabled={pdfExport !== null}
-                          title="Download this quotation's PDF"
-                        >
-                          {pdfExport?.id === quotation.id && pdfExport.kind === 'quotation' ? 'Exporting…' : 'Quotation PDF'}
-                        </button>
-
-                        {canSeeCostProfit && (
+                        <div className="quotation-more-menu">
                           <button
                             type="button"
-                            className="quotation-view-button quotation-action-cp-pdf"
-                            onClick={() => void handlePdfExport(quotation, 'cost-profit')}
-                            disabled={pdfExport !== null}
-                            title="Download this quotation's Cost & Profit PDF (quoted rate)"
+                            className="quotation-view-button quotation-more-button"
+                            aria-label={
+                              pdfExport?.id === quotation.id
+                                ? `Exporting PDF for ${quotation.number}`
+                                : `More actions for ${quotation.number}`
+                            }
+                            aria-busy={pdfExport?.id === quotation.id}
+                            aria-haspopup="menu"
+                            aria-expanded={openMenuId === quotation.id}
+                            disabled={pdfExport?.id === quotation.id}
+                            title={pdfExport?.id === quotation.id ? 'Exporting PDF…' : 'More actions'}
+                            onClick={() =>
+                              setOpenMenuId((current) =>
+                                current === quotation.id ? null : quotation.id,
+                              )
+                            }
                           >
-                            {pdfExport?.id === quotation.id && pdfExport.kind === 'cost-profit' ? 'Exporting…' : 'C&P PDF'}
+                            {pdfExport?.id === quotation.id ? (
+                              <span className="quotation-spinner" aria-hidden="true" />
+                            ) : (
+                              <svg viewBox="0 0 16 16" aria-hidden="true">
+                                <circle cx="8" cy="3.25" r="1.25" fill="currentColor" />
+                                <circle cx="8" cy="8" r="1.25" fill="currentColor" />
+                                <circle cx="8" cy="12.75" r="1.25" fill="currentColor" />
+                              </svg>
+                            )}
                           </button>
-                        )}
+
+                          {openMenuId === quotation.id && (
+                            <div
+                              className={`quotation-more-dropdown${openUpward ? ' quotation-more-dropdown-up' : ''}`}
+                              role="menu"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="quotation-more-item"
+                                onClick={() => {
+                                  setOpenMenuId(null)
+                                  void handlePdfExport(quotation, 'quotation')
+                                }}
+                                disabled={pdfExport !== null}
+                              >
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path
+                                    d="M4.5 5.5V2.75h7v2.75M4.5 11H3a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1h-1.5M4.5 9.25h7v4h-7v-4Z"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.4"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </svg>
+                                {pdfExport?.id === quotation.id && pdfExport.kind === 'quotation'
+                                  ? 'Exporting…'
+                                  : 'Print Quotation (PDF)'}
+                              </button>
+
+                              {canSeeCostProfit && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="quotation-more-item"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    void handlePdfExport(quotation, 'cost-profit')
+                                  }}
+                                  disabled={pdfExport !== null}
+                                >
+                                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                                    <path
+                                      d="M2.5 13h11M4.25 13V8.5M8 13V3.5M11.75 13V6.25"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="1.4"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                  </svg>
+                                  {pdfExport?.id === quotation.id && pdfExport.kind === 'cost-profit'
+                                    ? 'Exporting…'
+                                    : 'Print Cost & Profit (PDF)'}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                         </div>
                       </td>
                     </tr>
@@ -765,6 +1043,61 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && !loadError && sortedQuotations.length > 0 && (
+          <div className="quotation-pagination" role="navigation" aria-label="Pagination">
+            <div className="quotation-pagination-left">
+              <span className="quotation-pagination-info">
+                Showing {showingStart}–{showingEnd} of {sortedQuotations.length} quotations
+              </span>
+
+              <label className="quotation-page-size" htmlFor="quotation-page-size">
+                Show
+                <select
+                  id="quotation-page-size"
+                  value={pageSize}
+                  onChange={(event) => setPageSize(Number(event.target.value))}
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="quotation-pagination-controls">
+              <button
+                type="button"
+                className="quotation-pagination-btn"
+                disabled={safePage <= 1}
+                onClick={() => goToPage(safePage - 1)}
+              >
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M10 3.5 5.5 8 10 12.5" />
+                </svg>
+                Previous
+              </button>
+
+              <span className="quotation-pagination-page">
+                Page {safePage} of {totalPages}
+              </span>
+
+              <button
+                type="button"
+                className="quotation-pagination-btn"
+                disabled={safePage >= totalPages}
+                onClick={() => goToPage(safePage + 1)}
+              >
+                Next
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 3.5 10.5 8 6 12.5" />
+                </svg>
+              </button>
+            </div>
           </div>
         )}
       </div>

@@ -1860,19 +1860,35 @@ tbody tr:hover td {
 }
 
 .login-show-toggle {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
-  background: none;
-  color: #0369A1;
-  font-size: 12px;
-  font-weight: 600;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748B;
   cursor: pointer;
-  border-radius: 4px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.login-show-toggle svg {
+  width: 18px;
+  height: 18px;
 }
 
 .login-show-toggle:hover {
-  color: #075985;
-  text-decoration: underline;
+  background: #E2E8F0;
+  color: #0F172A;
+}
+
+.login-show-toggle:focus-visible {
+  outline: 2px solid #0284C7;
+  outline-offset: 1px;
 }
 
 .login-input-wrap {
@@ -1900,6 +1916,10 @@ tbody tr:hover td {
   color: #0F172A;
   font-size: 15px;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.login-input-password {
+  padding-right: 46px;
 }
 
 .login-input:hover {
@@ -2314,13 +2334,15 @@ tbody tr:hover td {
 
 .qt-create .page-header-actions .btn-outline,
 .qt-create .page-header-actions .btn-primary {
-  height: 44px;
-  padding: 0 16px;
+  height: 40px;
+  padding: 0 14px;
+  gap: 7px;
   font-size: 14px;
   font-weight: 500;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .qt-create .page-header-actions .btn-outline {
@@ -2330,17 +2352,28 @@ tbody tr:hover td {
   border: 1px solid #CBD5E1;
 }
 
+.qt-create .page-header-actions .btn-outline.qt-list-nav-btn {
+  color: #FFFFFF;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.qt-create .page-header-actions .btn-outline.qt-list-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
 .qt-create .page-header-actions .btn-outline.qt-back-link {
-  gap: 8px;
-  color: #CBD5E1;
-  background: transparent;
-  border-color: transparent;
+  color: #E2E8F0;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 .qt-create .page-header-actions .btn-outline.qt-back-link:hover {
   color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(226, 232, 240, 0.4);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.32);
 }
 
 .qt-create .qt-logout-separator {
@@ -2353,9 +2386,15 @@ tbody tr:hover td {
 }
 
 .qt-create .page-header-actions .btn-outline.qt-logout-btn {
-  color: #E2E8F0;
+  color: #CBD5E1;
   background: transparent;
   border: 1px solid transparent;
+}
+
+.qt-create .page-header-actions .btn-outline.qt-logout-btn:hover {
+  color: #FECACA;
+  background: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.35);
 }
 
 @media (max-width: 760px) {
@@ -2381,33 +2420,59 @@ tbody tr:hover td {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+  box-shadow: 0 1px 3px rgba(11, 31, 58, 0.05);
 }
 
 .qt-create .qt-section-nav-inner {
   max-width: 1200px;
   margin-inline: auto;
-  padding: 6px 24px;
+  padding: 8px 24px;
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   overflow-x: auto;
 }
 
 .qt-create .qt-section-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: 0 0 auto;
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  color: var(--steel);
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #475569;
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.qt-create .qt-section-nav a:first-child {
+  margin-left: -12px;
+}
+
+.qt-create .qt-section-nav a:last-child {
+  margin-left: auto;
+  border-color: #E2E8F0;
+  background: #F8FAFC;
+  color: #0F172A;
 }
 
 .qt-create .qt-section-nav a:hover,
 .qt-create .qt-section-nav a:focus-visible {
-  background: #e0f2fe;
-  color: #075985;
+  background: #F0F9FF;
+  border-color: #BAE6FD;
+  color: #0369A1;
+}
+
+@media (max-width: 760px) {
+  .qt-create .qt-section-nav a:first-child,
+  .qt-create .qt-section-nav a:last-child {
+    margin-left: 0;
+  }
 }
 
 .qt-create .qt-section,

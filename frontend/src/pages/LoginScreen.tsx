@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { api, setToken, setPermissions } from '../services/api'
-import { CIRRUS_LOGO_PNG_BASE64 } from '../assets/cirrusLogoBase64'
+import cirrusLogoHd from '../assets/cirrus-logo-hd.png'
 
 type LoginScreenProps = {
   onLoggedIn: () => void
@@ -57,7 +57,7 @@ function LoginScreen({ onLoggedIn }: LoginScreenProps) {
         <section className="login-brand" aria-label="About Cirrus Quotation">
           <div className="login-brand-top">
             <span className="login-logo-plate">
-              <img src={CIRRUS_LOGO_PNG_BASE64} alt="Cirrus" />
+              <img src={cirrusLogoHd} alt="Cirrus" />
             </span>
           </div>
 
@@ -145,18 +145,7 @@ function LoginScreen({ onLoggedIn }: LoginScreenProps) {
               </div>
 
               <div className="login-field">
-                <div className="login-label-row">
-                  <label htmlFor="login-password">Password</label>
-                  <button
-                    type="button"
-                    className="login-show-toggle"
-                    onClick={() => setShowPassword((current) => !current)}
-                    aria-controls="login-password"
-                    aria-pressed={showPassword}
-                  >
-                    {showPassword ? 'Hide' : 'Show'}
-                  </button>
-                </div>
+                <label htmlFor="login-password">Password</label>
 
                 <div className="login-input-wrap">
                   <svg className="login-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -165,7 +154,7 @@ function LoginScreen({ onLoggedIn }: LoginScreenProps) {
                   </svg>
                   <input
                     id="login-password"
-                    className="login-input"
+                    className="login-input login-input-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => {
@@ -178,6 +167,29 @@ function LoginScreen({ onLoggedIn }: LoginScreenProps) {
                     autoComplete="current-password"
                     required
                   />
+                  <button
+                    type="button"
+                    className="login-show-toggle"
+                    onClick={() => setShowPassword((current) => !current)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    aria-controls="login-password"
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M3 3l18 18" />
+                        <path d="M10.58 10.58a2 2 0 0 0 2.83 2.83" />
+                        <path d="M9.88 5.09A10.94 10.94 0 0 1 12 4.88c5 0 9.27 3.11 11 7.12a11.77 11.77 0 0 1-2.16 3.19" />
+                        <path d="M6.61 6.61A11.84 11.84 0 0 0 1 12c1.73 4.01 6 7.12 11 7.12 1.65 0 3.22-.33 4.65-.93" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-7.12 11-7.12S23 12 23 12s-4 7.12-11 7.12S1 12 1 12Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
                 </div>
 
                 {capsLock && (
