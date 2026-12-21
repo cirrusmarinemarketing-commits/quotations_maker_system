@@ -56,7 +56,9 @@ function currentOriginBase(port: number): string {
 const LEGACY_BASE =
   (import.meta.env.VITE_API_URL as string | undefined) || `${currentOriginBase(4500)}/api/inventory`
 
-const EMS_ROOT = (import.meta.env.VITE_EMS_API_URL as string | undefined) || currentOriginBase(3000)
+const EMS_ROOT = (
+  (import.meta.env.VITE_EMS_API_URL as string | undefined) || 'https://api.cirrusgroupworkspace.com'
+).replace(/\/+$/, '')
 const EMS_BASE = `${EMS_ROOT}/api/v1/ems`
 
 export const EMS_FRONTEND_URL =

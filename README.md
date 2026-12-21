@@ -1,32 +1,94 @@
-# Cirrus Quotation
+<div align="center">
+  <img src="frontend/src/assets/cirrus-logo-hd.png" alt="Cirrus Group" width="180" />
 
-## 1. โปรเจกต์นี้คืออะไร
+  <h1>Cirrus Quotations</h1>
+  <p><strong>Quotations, from first detail to final approval.</strong></p>
+  <p>Items, costs, revisions, PDF exports and Cost &amp; Profit reports — connected to the Cirrus EMS backend.</p>
+  <p>
+    <img src="https://img.shields.io/badge/React-19-102D40?style=flat-square&logo=react&logoColor=2DD4BF" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-6-102D40?style=flat-square&logo=typescript&logoColor=2DD4BF" alt="TypeScript 6" />
+    <img src="https://img.shields.io/badge/Vite-8-102D40?style=flat-square&logo=vite&logoColor=2DD4BF" alt="Vite 8" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-4-102D40?style=flat-square&logo=tailwindcss&logoColor=2DD4BF" alt="Tailwind CSS 4" />
+    <img src="https://img.shields.io/badge/Vitest-5-102D40?style=flat-square&logo=vitest&logoColor=2DD4BF" alt="Vitest 5" />
+  </p>
+  <p><a href="#the-workspace">The workspace</a> · <a href="#getting-started">Getting started</a> · <a href="#project-guide">Project guide</a> · <a href="#ทำอะไรไปแล้วบ้าง">Change log</a></p>
+</div>
 
-เว็บสำหรับทีมขายสร้างและติดตามใบเสนอราคา ตั้งแต่เลือกลูกค้าและโครงการ เพิ่มรายการจากสต็อกหรือซัพพลายเออร์ คำนวณราคา ส่วนลด และ VAT ไปจนถึงส่งออก PDF หน้ารายการใช้ค้นหา กรอง และติดตามสถานะ ส่วนรายงาน Cost & Profit ใช้ดูต้นทุนและกำไรตามข้อมูลและสิทธิ์ที่ระบบ EMS ให้ไว้
+---
 
-| ตำแหน่ง | หน้าที่ |
+## The workspace
+
+Cirrus Quotations helps the sales team prepare, track and review marine quotations in one place — from selecting customers and vessels, pulling stock or supplier items, calculating discounts and VAT, to exporting quotation and Cost &amp; Profit PDFs. Authentication and permissions are governed by the Cirrus EMS backend.
+
+| Area | What you'll find |
 | --- | --- |
-| `frontend/src/App.tsx` | หน้าหลักและฟอร์มสร้างหรือแก้ไขใบเสนอราคา |
-| `frontend/src/pages/` | หน้ารายการ รายละเอียด เข้าสู่ระบบ และรายงาน Cost & Profit |
-| `frontend/src/components/` | ตัวเลือกสินค้าจากสต็อก ช่องค้นหา และฟอร์มรายการจากซัพพลายเออร์ |
-| `frontend/src/services/` | ติดต่อ API ของ EMS หรือ legacy รวมถึงข้อมูลสต็อกและอัตราแลกเปลี่ยน |
-| `frontend/src/utils/` | ตัวช่วยคำนวณเงิน จัดสรรต้นทุน และสร้าง PDF |
-| `backend/` | Express และ PostgreSQL สำหรับโหมด legacy ซึ่งเก็บไว้ใช้ย้อนกลับ |
+| **Quotation List** | Search, company/status/date filters, KPI summary cards, sorting (`Dates` / `Total`), pagination (`15 / 30 / 50`), status updates, revision shortcut, and direct PDF downloads |
+| **Create &amp; Edit Quotation** | Stock item picker, external supplier part groups with exchange rates, CTL cost estimation, live VAT &amp; total summary, section jump bar, and validation checklist |
+| **Quotation View &amp; Revisions** | Read-only quotation detail, notes &amp; financial summary, status control, and non-destructive Draft revision workflow |
+| **Cost &amp; Profit Reports** | Monthly project-level Cost &amp; Profit report and dashboard, linked directly from each quotation row (gated by `sales.reports.read`) |
 
-Frontend ใช้ React, TypeScript และ Vite ส่วนโหมด EMS ใช้ API และระบบยืนยันตัวตนจากบริการ EMS ภายนอกโฟลเดอร์นี้ อ่านประวัติการย้ายระบบและวิธีย้อนกลับได้ใน [CUTOVER.md](CUTOVER.md) และ [backend/RETIRED.md](backend/RETIRED.md)
+## Getting started
 
-รัน `npm run dev` ในโฟลเดอร์ `frontend` แล้วเปิด `http://localhost:5000` ตั้งค่าการเชื่อมต่อของ Vite ใน `frontend/.env` โดยขอค่าที่เหมาะสมจากผู้ดูแลระบบ
+Install dependencies and start the frontend development server:
 
-## 2. ทำอะไรไปแล้วบ้าง
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite development server listens on port **5000** by default (`http://localhost:5000`). Sign in with a Cirrus EMS account or open the app via Cirrus EMS SSO.
+
+### API configuration
+
+Configure `frontend/.env` with the EMS backend and frontend URLs for your environment. Restart the development server after changing it.
+
+```dotenv
+VITE_API_MODE=ems
+VITE_EMS_API_URL=https://api.cirrusgroupworkspace.com
+VITE_EMS_FRONTEND_URL=https://cirrus-ems-frontend.vercel.app/
+```
+
+Vite exposes `VITE_` variables to browser code, so keep credentials and other secrets out of them. Legacy Express/PostgreSQL files remain in `backend/` strictly for rollback reference.
+
+### Checks
+
+```bash
+cd frontend
+npm run build
+npm test
+npm run lint
+```
+
+## Project guide
+
+| Path | Purpose |
+| --- | --- |
+| `frontend/src/App.tsx` | Application shell, create/edit quotation workflow, and logout confirmation modal |
+| `frontend/src/pages/` | Quotation list, quotation view, login screen, and Cost &amp; Profit report/dashboard |
+| `frontend/src/components/` | Stock item picker, search controls, and external supplier part form |
+| `frontend/src/services/` | EMS and legacy API clients, auth/SSO handling, stock and exchange-rate requests |
+| `frontend/src/utils/` | Pricing, allocation, validation, and PDF generation helpers |
+| `backend/` | Retired Express &amp; PostgreSQL backend kept for rollback |
+| [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | Detailed repository map and data-flow notes |
+| [CUTOVER.md](CUTOVER.md) | EMS cutover history and rollback instructions |
+| [backend/RETIRED.md](backend/RETIRED.md) | Legacy backend retirement notice |
+| [AGENTS.md](AGENTS.md) | Project scope, conventions, and documentation instructions |
+
+---
+
+## ทำอะไรไปแล้วบ้าง
 
 เพิ่มรายการพร้อมวันที่ไว้ด้านบนของบันทึกนี้ทุกครั้งที่มีการเปลี่ยนแปลง โดยระบุสิ่งที่เปลี่ยน ผลการตรวจสอบ และข้อจำกัดที่ยังค้าง
 
 ### 2026-12-21 — ปรับ Layout และเมนูจุดสามจุดหน้า Quotation List
 
+- ปรับ `README.md` เป็นรูปแบบ Cirrus (Hero logo, badges, ตาราง The workspace, Getting started, Project guide และพับบันทึกเก่าไว้ใน `<details>`) พร้อมอัปเดตค่า API/Frontend URL ล่าสุด
 - ย้ายปุ่ม `Quotation PDF` และ `C&P PDF` เข้าไปในเมนูปุ่มไอคอนดาวน์โหลด (`Quotation PDF` / `Cost & Profit PDF`) และคง `View`, `Revise` (ตามสิทธิ์) และ `Cost & Profit` ไว้ในแถวเดียว
 - ปรับ layout เป็น Clean Compact Table (7 คอลัมน์): รวม `Created By` ไว้ใต้ `Dates`, ขยายความกว้างหน้าจาก `1440px` เป็น `1680px`, และขยายพื้นที่ให้คอลัมน์ `Job Description` (คงขนาดหัวแถบและการ์ดสรุป 6 ใบเต็มขนาดเดิม)
 - ปรับลำดับความสำคัญทางสายตา (visual hierarchy): เน้นเลขใบเสนอราคา, ชื่อลูกค้า, ยอดรวม (`Total`), การ์ดสถานะที่เลือกอยู่ และปุ่ม `View` เป็นจุดหลัก พร้อมลดน้ำหนักสี/ขนาดข้อมูลรอง (`Issued`/`Valid until`/`By`, ปุ่ม `Cost & Profit`, และปุ่ม `⋮`)
 - ปรับลิงก์ **Back to Cirrus** (`EMS_FRONTEND_URL` ใน `frontend/src/services/api.ts` และ `VITE_EMS_FRONTEND_URL` ใน `frontend/.env`) ให้ชี้ไปที่ `https://cirrus-ems-frontend.vercel.app/` และเปิดในแท็บใหม่ (`target="_blank" rel="noopener noreferrer"`)
+- เปลี่ยนค่า **EMS API URL** (`EMS_ROOT` ใน `frontend/src/services/api.ts` และ `VITE_EMS_API_URL` ใน `frontend/.env`) เป็น `https://api.cirrusgroupworkspace.com` (ตัด `?fbclid=...` และ `/` ท้าย URL ออก)
 - ปรับแถบปุ่มหัวหน้า Quotation List, New/Edit Quotation และปุ่มย้อนกลับหน้า Quotations ตามแนวทาง `ui-ux-pro-max` (แยกไอคอนไม่ซ้ำกัน: List สำหรับ `Quotation List`, External Link สำหรับ `Back to Cirrus`, และ Log-out สำหรับ `Log out` ด้วย SVG 16×16 `currentColor` stroke 1.6 สม่ำเสมอ, เส้นคั่นกลุ่มนำทาง/บัญชีกับกลุ่มคำสั่งหน้า, และปรับความคมชัด/ลำดับความเด่นบนพื้น navy)
 - เพิ่ม modal ยืนยันก่อนออกจากระบบ (`Log out`) ใน `frontend/src/App.tsx` และ `frontend/src/index.css` ใช้ได้ทั้งหน้า Quotation List และ New/Edit Quotation (รองรับกด `Esc`, คลิกพื้นหลังเพื่อปิด และปิด animation เมื่อตั้งค่า `prefers-reduced-motion`)
 - เพิ่ม pagination ฝั่ง frontend หน้า Quotation List (เลือกแสดง `15 / 30 / 50` รายการต่อหน้า, ปุ่ม `Previous` / `Next`, ตัวบอกหน้า, รีเซ็ตกลับหน้า 1 เมื่อเปลี่ยนตัวกรอง/sort/page size และเลื่อนขึ้นบนตารางอัตโนมัติ)
@@ -34,7 +96,10 @@ Frontend ใช้ React, TypeScript และ Vite ส่วนโหมด EMS
 - ปรับแถบนำทางส่วนย่อย (`.qt-section-nav`) ใต้หัวหน้า New Quotation ให้กลมกลืนกับธีม Navy + Sky จัด `Details` ชิดขอบซ้ายตรงกับหัวข้อ/การ์ด และวาง `Review & save` ชิดขวาตรงกับคอลัมน์ `Summary`
 - ปรับหน้า Login (`LoginScreen.tsx` / `index.css`): ย้ายปุ่ม Show/Hide password จากเหนือช่องกรอกเข้ามาอยู่ในช่อง Password ด้านขวาเป็นไอคอนรูปตา (Eye / Eye-Off) และเปลี่ยนโลโก้เป็นไฟล์ความละเอียดสูงที่ครอปพอดี (`frontend/src/assets/cirrus-logo-hd.png`)
 - แก้เฉพาะ `frontend/src/pages/QuotationList.tsx`, `frontend/src/pages/QuotationList.css`, `frontend/src/pages/CostAndProfitPage.tsx`, `frontend/src/pages/LoginScreen.tsx`, `frontend/src/index.css`, `frontend/src/App.tsx`, `frontend/src/services/api.ts` และ `frontend/.env` โดยรักษา API และสิทธิ์เดิม
-- **ผลตรวจ**: `npm run build` (`tsc -b && vite build`) ผ่าน และ `npx vitest run src/pages/QuotationList.test.ts` ผ่าน 5/5 เทสต์ (ทั้งชุดเดิมมี 2 เทสต์ที่ไม่ผ่านใน `src/utils/quotationPdfConfig.test.ts` เรื่องตัวสะกด `Labour`/`Labor` ซึ่งไม่เกี่ยวกับการแก้ไขนี้)
+- **ผลตรวจ**: `npm run build` (`tsc -b && vite build`) ผ่าน, `npx vitest run src/pages/QuotationList.test.ts` ผ่าน 5/5 เทสต์ และ `npx vitest run src/services/` ผ่าน 32/32 เทสต์ (ทั้งชุดเดิมมี 2 เทสต์ที่ไม่ผ่านใน `src/utils/quotationPdfConfig.test.ts` เรื่องตัวสะกด `Labour`/`Labor` ซึ่งไม่เกี่ยวกับการแก้ไขนี้)
+
+<details>
+<summary><strong>บันทึกก่อนหน้า (2026-11-21)</strong></summary>
 
 ### 2026-11-21 — เตรียม GitHub
 
@@ -122,3 +187,12 @@ Frontend ใช้ React, TypeScript และ Vite ส่วนโหมด EMS
 - **การเชื่อมต่อ EMS** นำค่าที่ตั้งไว้ไปไว้ใน `frontend/.env` ให้ Vite โหลดโหมด EMS จากตำแหน่งที่ถูกต้อง ตรวจพบว่า frontend บนพอร์ต 5000 ใช้ค่าใหม่ และ EMS ตอบ HTTP 401 เมื่อเรียกปลายทาง SSO โดยไม่มีเซสชัน
 - **เอกสารโครงการ** เพิ่มคำอธิบายระบบ แผนที่โฟลเดอร์ และบันทึกความคืบหน้า พร้อมระบุใน `AGENTS.md` ให้ผู้ช่วยอัปเดต README เมื่อทำงานในโปรเจกต์ครั้งต่อไป
 - **ผลตรวจ** Vitest ผ่าน 49 เทสต์ และ Vite สร้าง bundle ได้ คำสั่ง `npm run build` ติด TypeScript ในไฟล์อื่น เช่น `App.tsx` และ `QuotationView.tsx` ส่วน ESLint ยังแจ้งเตือนเรื่องการโหลดรายการจาก `useEffect` ยังไม่ได้ตรวจหน้ารายการในเบราว์เซอร์ด้วยบัญชี EMS
+
+</details>
+
+<div align="center">
+  <br />
+  <strong>Cirrus Marine Group</strong>
+  <br />
+  <sub>Built for the people who keep operations moving.</sub>
+</div>
