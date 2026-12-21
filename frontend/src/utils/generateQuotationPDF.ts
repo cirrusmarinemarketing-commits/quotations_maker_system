@@ -1763,7 +1763,10 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	// change that.
 	const fileNameJobDescription = (data.jobDescription || 'draft').replace(/[\r\n]+/g, ' ')
 
+	// Quotation No. first in the file name, e.g. "QTM202112001 - <job name> - <job description>.pdf"
+	const fileNamePrefix = data.quotationNo?.trim() ? `${data.quotationNo.trim()} - ` : ''
+
 	pdf.save(
-		`${jobName} - ${fileNameJobDescription}.pdf`
+		`${fileNamePrefix}${jobName} - ${fileNameJobDescription}.pdf`
 	)
 }
