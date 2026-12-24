@@ -80,7 +80,9 @@ export type ExternalGroup = {
 // 0.0001 tolerance and a step of 10 instead of cents.
 export const CEIL_TO_10_TOLERANCE = 0.0001
 export function ceilToTen(value: number, tolerance: number = CEIL_TO_10_TOLERANCE): number {
-  return Math.ceil((value - tolerance) / 10) * 10
+  const result = Math.ceil((value - tolerance) / 10) * 10
+  // A zero price comes out as -0 (ceil of a tiny negative), which formats as "-0.00"
+  return result === 0 ? 0 : result
 }
 export function calculateSellingPrice(
   unitCostTHB: number,

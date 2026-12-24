@@ -1042,14 +1042,6 @@ export default function ExternalPartForm({
     backgroundPosition: 'right 12px top 14px',
     backgroundSize: '16px 16px',
   }
-  // Parts-table selects sit in a narrower cell: spec gives them their own
-  // chevron offset/padding (right 8, padding-right 32) instead of the
-  // modal-wide field values above.
-  const tableSelectStyle: React.CSSProperties = {
-    ...selectStyle,
-    paddingRight: '32px',
-    backgroundPosition: 'right 8px top 14px',
-  }
   const numberInputStyle: React.CSSProperties = {
     ...inputStyle,
     textAlign: 'right',
@@ -1078,24 +1070,22 @@ export default function ExternalPartForm({
   // cell after an earlier removed column) previously sat between Total and
   // Import Tax % / Amount in both branches below -- removed; it rendered as
   // an unlabelled ~110px gap between those two columns.
+  // Compact widths: Part Name takes the free space (min 240) so the table fits the dialog without scrolling
   const baseColumnWidths = showForeignCost
-    ? 'minmax(608px, 1fr) 80px 100px 100px 110px 124px 124px 124px'
-    : 'minmax(608px, 1fr) 80px 100px 124px 124px 124px 124px'
+    ? 'minmax(240px, 1fr) 72px 92px 120px 116px 104px 116px 124px'
+    : 'minmax(240px, 1fr) 72px 92px 120px 104px 116px 124px'
 
-  const stockColumnWidths = '88px 120px 72px'
-  const taxColumnWidth = '136px'
-  const actionColumnWidth = '76px'
+  const stockColumnWidths = '96px 132px 80px'
+  const taxColumnWidth = '116px'
+  const actionColumnWidth = '52px'
 
   const partsGridColumns = containsStockItems
     ? `${baseColumnWidths} ${taxColumnWidth} ${stockColumnWidths} ${actionColumnWidth}`
     : `${baseColumnWidths} ${taxColumnWidth} ${actionColumnWidth}`
 
-  // Base widths: Part Name 608 minimum + Qty 80 + Unit 100 + Unit Cost 124
-  // + Markup 124 + Selling 124 + Total 124 + Import Tax 136 + action 76 =
-  // 1496. Markup was widened from 100 so its pick-list arrow doesn't cover
-  // the typed number. The two conditional extra columns add their widths.
+  // 240 + 72 + 92 + 120 + 104 + 116 + 124 + tax 116 + action 52 = 1036; optional columns add their widths
   const partsTableMinWidth =
-    1496 + (showForeignCost ? 86 : 0) + (containsStockItems ? 280 : 0)
+    1036 + (showForeignCost ? 116 : 0) + (containsStockItems ? 308 : 0)
 
   const partsHeaders = showForeignCost
     ? containsStockItems
@@ -1109,32 +1099,70 @@ export default function ExternalPartForm({
   // centred over its column so short labels like Qty / Unit / Total sit in the
   // middle of the cell. The trailing empty (action) header gets padding
   // 12px 24px 12px 8px, all others 12px 8px.
+  // Text columns are left-aligned; number columns are right-aligned to sit over their values
+  const leftAlignedHeaders = new Set(['Part Name *', 'Unit', 'Keep stock'])
   const headerCellStyleFor = (header: string, isLast: boolean): React.CSSProperties => {
-    const isLeftAligned = header === 'Part Name *'
+    const isLeftAligned = leftAlignedHeaders.has(header)
     return {
       display: 'flex',
       alignItems: 'center',
-      justifyContent: isLeftAligned ? 'flex-start' : 'center',
-      textAlign: isLeftAligned ? undefined : 'center',
+      justifyContent: isLeftAligned ? 'flex-start' : 'flex-end',
+      textAlign: isLeftAligned ? 'left' : 'right',
       boxSizing: 'border-box',
-      padding: header === 'Part Name *' ? '12px 8px 12px 24px' : isLast ? '12px 24px 12px 8px' : '12px 8px',
-      fontSize: '11px',
+      padding: header === 'Part Name *' ? '8px 6px 8px 20px' : isLast ? '8px 20px 8px 6px' : '8px 6px',
+      fontSize: '12px',
       lineHeight: '16px',
-      fontWeight: 600,
-      textTransform: 'uppercase',
-      letterSpacing: '0.05em',
-      color: '#475569',
+      fontWeight: 500,
+      color: '#64748B',
       whiteSpace: 'normal',
     }
   }
-  // Body cells: vertical-align top, padding 12px 8px; first (Part Name)
-  // cell padding-left 24, last (action) cell padding-right 24.
+  // Body cells: compact 8px/6px padding, wider outer edges on the first and last cell
   const bodyCellStyleFor = (isFirst: boolean, isLast: boolean): React.CSSProperties => ({
     boxSizing: 'border-box',
     alignSelf: 'start',
-    padding: isFirst ? '12px 8px 12px 24px' : isLast ? '12px 24px 12px 8px' : '12px 8px',
+    padding: isFirst ? '8px 6px 8px 20px' : isLast ? '8px 20px 8px 6px' : '8px 6px',
     minWidth: 0,
   })
+
+  // Parts-table controls only; the rest of the form keeps its 44px fields
+  const cellInputStyle: React.CSSProperties = {
+    ...inputStyle,
+    height: '36px',
+    minHeight: '36px',
+    padding: '0 10px',
+    borderRadius: '6px',
+    fontSize: '14px',
+  }
+  const cellNumberStyle: React.CSSProperties = {
+    ...cellInputStyle,
+    textAlign: 'right',
+    fontVariantNumeric: 'tabular-nums',
+  }
+  const cellSelectStyle: React.CSSProperties = {
+    ...cellInputStyle,
+    appearance: 'none',
+    WebkitAppearance: 'none',
+    MozAppearance: 'none',
+    paddingRight: '26px',
+    backgroundImage: chevronBg,
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: 'right 6px center',
+    backgroundSize: '14px 14px',
+  }
+  // Calculated values read as plain numbers, not as disabled inputs
+  const cellValueStyle: React.CSSProperties = {
+    height: '36px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    fontSize: '14px',
+    color: '#334155',
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  }
 
   const overlayStyle: React.CSSProperties = {
     position: 'fixed',
@@ -1175,23 +1203,6 @@ export default function ExternalPartForm({
     borderRadius: '12px',
     background: '#FFFFFF',
     flexShrink: 0,
-  }
-  const readOnlyBoxStyle: React.CSSProperties = {
-    height: '44px',
-    minHeight: '44px',
-    boxSizing: 'border-box',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    padding: '0 12px',
-    border: '1px solid #E2E8F0',
-    borderRadius: '8px',
-    background: '#F1F5F9',
-    fontSize: '15px',
-    fontVariantNumeric: 'tabular-nums',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    color: '#475569',
   }
   return (
     // claude_prompt.txt ("Quotation Frontend -- Implement Three Audited
@@ -1265,396 +1276,401 @@ export default function ExternalPartForm({
                   Where these parts come from
                 </div>
               </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: '20px 16px',
-                  padding: '20px 24px 24px',
-                  alignItems: 'start',
-                }}
-              >
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Source Type *</label>
-                  <select
-                    value={sourceType}
-                    onChange={(e) =>
-                      handleSourceTypeChange(e.target.value as SourceType)
-                    }
-                    style={selectStyle}
-                  >
-                    <option value="import">Import</option>
-                    <option value="local_supplier">Local Supplier</option>
-                    <option value="local_purchase">Local Purchase</option>
-                  </select>
-                </div>
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Supplier *</label>
-                  {/* claude_prompt.txt ("CHANGE 1"), item 5: "replace the
-                      free-text supplier input with a selection from the
-                      existing suppliers list... The user can only pick
-                      an existing supplier; there is no free typing and no
-                      'add new' option." The placeholder option is only a
-                      valid, submittable choice (not `disabled`) when
-                      editing an existing group -- that is item 4's
-                      "updating a NULL-supplier_id group with no
-                      supplierId must still work", shown here as the
-                      group's own stored source_name so the user sees what
-                      it currently is. For a brand-new group the same
-                      placeholder is disabled, forcing a real pick,
-                      matching "creating a new group requires a
-                      supplierId." */}
-                  <select
-                    value={supplierId ?? ''}
-                    onChange={(e) => setSupplierId(e.target.value || null)}
-                    style={selectStyle}
-                    disabled={suppliersLoading}
-                  >
-                    <option value="" disabled={!initialGroup}>
-                      {suppliersLoading
-                        ? 'Loading suppliers…'
-                        : !initialGroup
-                          ? '-- Select supplier --'
-                          : sourceName.trim()
-                            ? `${sourceName.trim()} (unlinked -- choose a supplier to link)`
-                            : '-- Select supplier --'}
-                    </option>
-                    {/* A linked supplier that is no longer active (so it
-                        no longer appears in the lookup's own list) must
-                        still render as the selected value -- added as an
-                        extra option, not a new filter on the lookup
-                        itself. */}
-                    {supplierId && !suppliers.some((s) => s.id === supplierId) && (
-                      <option value={supplierId}>{sourceName.trim() || 'Current supplier'}</option>
-                    )}
-                    {suppliers.map((supplier) => (
-                      <option key={supplier.id} value={supplier.id}>
-                        {supplier.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {/*<div style={fieldStyle}>
-                  <label style={labelStyle}>Country</label>
-                  <input
-                    type="text"
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    placeholder="e.g. USA"
-                    style={inputStyle}
-                  />
-                </div>*/}
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Brand</label>
-                  <input
-                    type="text"
-                    value={brand}
-                    onChange={(e) => setBrand(e.target.value)}
-                    placeholder="e.g. Webasto"
-                    style={inputStyle}
-                  />
-                </div>
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Estimated Delivery</label>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr 1fr minmax(88px, 1.15fr)',
-                      gap: '6px',
-                    }}
-                  >
-                    {/* Minimum delivery */}
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={estimatedDeliveryValue === 0 ? '' : estimatedDeliveryValue}
-                      onChange={(e) => {
-                        const value = Number(e.target.value)
-                        setEstimatedDeliveryValue(
-                          Number.isInteger(value) && value > 0 ? value : 0
-                        )
-                      }}
-                      placeholder="Min"
-                      style={{ ...numberInputStyle, padding: '0 8px' }}
-                    />
-
-                    {/* Maximum delivery */}
-                    <input
-                      type="number"
-                      min={estimatedDeliveryValue > 0 ? estimatedDeliveryValue : 1}
-                      step="1"
-                      value={estimatedDeliveryMaxValue === 0 ? '' : estimatedDeliveryMaxValue}
-                      onChange={(e) => {
-                        const value = Number(e.target.value)
-                        setEstimatedDeliveryMaxValue(
-                          Number.isInteger(value) && value > 0 ? value : 0
-                        )
-                      }}
-                      placeholder="Max"
-                      style={{ ...numberInputStyle, padding: '0 8px' }}
-                    />
-
-                    {/* Delivery unit */}
+              {/* Grouped by meaning: supplier, then currency and rate, then shipping and delivery */}
+              <div style={{ padding: '20px 24px 24px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '16px', alignItems: 'start' }}>
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>Source Type *</label>
                     <select
-                      value={estimatedDeliveryUnit}
+                      value={sourceType}
                       onChange={(e) =>
-                        setEstimatedDeliveryUnit(e.target.value as DeliveryUnit)
+                        handleSourceTypeChange(e.target.value as SourceType)
                       }
-                      style={{ ...selectStyle, paddingRight: '30px', backgroundPosition: 'right 8px top 14px' }}
+                      style={selectStyle}
                     >
-                      <option value="days">Days</option>
-                      <option value="weeks">Weeks</option>
-                      <option value="months">Months</option>
-                      <option value="years">Years</option>
+                      <option value="import">Import</option>
+                      <option value="local_supplier">Local Supplier</option>
+                      <option value="local_purchase">Local Purchase</option>
                     </select>
                   </div>
-                </div>
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Currency</label>
-                  <select
-                    data-testid="external-currency-select"
-                    value={currency}
-                    onChange={(e) =>
-                      handleCurrencyChange(e.target.value as CurrencyCode)
-                    }
-                    style={selectStyle}
-                  >
-                    {CURRENCY_OPTIONS.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>Supplier *</label>
+                    {/* claude_prompt.txt ("CHANGE 1"), item 5: "replace the
+                        free-text supplier input with a selection from the
+                        existing suppliers list... The user can only pick
+                        an existing supplier; there is no free typing and no
+                        'add new' option." The placeholder option is only a
+                        valid, submittable choice (not `disabled`) when
+                        editing an existing group -- that is item 4's
+                        "updating a NULL-supplier_id group with no
+                        supplierId must still work", shown here as the
+                        group's own stored source_name so the user sees what
+                        it currently is. For a brand-new group the same
+                        placeholder is disabled, forcing a real pick,
+                        matching "creating a new group requires a
+                        supplierId." */}
+                    <select
+                      value={supplierId ?? ''}
+                      onChange={(e) => setSupplierId(e.target.value || null)}
+                      style={selectStyle}
+                      disabled={suppliersLoading}
+                    >
+                      <option value="" disabled={!initialGroup}>
+                        {suppliersLoading
+                          ? 'Loading suppliers…'
+                          : !initialGroup
+                            ? '-- Select supplier --'
+                            : sourceName.trim()
+                              ? `${sourceName.trim()} (unlinked -- choose a supplier to link)`
+                              : '-- Select supplier --'}
                       </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>
-                    Exchange Rate (1 {currency} → THB)
-                    {rateSource === 'manual' && (
-                      <span
-                        data-testid="external-rate-edited-label"
-                        style={{
-                          marginLeft: '6px',
-                          fontSize: '11px',
-                          fontWeight: 400,
-                          color: '#b6473f',
-                        }}
-                      >
-                        edited
-                      </span>
-                    )}
-                  </label>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', minWidth: 0 }}>
+                      {/* A linked supplier that is no longer active (so it
+                          no longer appears in the lookup's own list) must
+                          still render as the selected value -- added as an
+                          extra option, not a new filter on the lookup
+                          itself. */}
+                      {supplierId && !suppliers.some((s) => s.id === supplierId) && (
+                        <option value={supplierId}>{sourceName.trim() || 'Current supplier'}</option>
+                      )}
+                      {suppliers.map((supplier) => (
+                        <option key={supplier.id} value={supplier.id}>
+                          {supplier.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {/*<div style={fieldStyle}>
+                    <label style={labelStyle}>Country</label>
                     <input
-                      data-testid="external-rate-input"
-                      type="number"
-                      min="0"
-                      step="0.000001"
-                      value={exchangeRate ?? ''}
-                      disabled={currency === 'THB'}
-                      placeholder={api.mode === 'ems' && currency !== 'THB' && exchangeRate === null ? '0.000000' : undefined}
-                      onChange={(e) => {
-                        const raw = e.target.value
-                        if (api.mode !== 'ems') {
-                          // claude_prompt.txt, fix 1: "Nothing else in the
-                          // file may write actualExchangeRate from a typed
-                          // or derived value" -- this is the non-'ems'-mode
-                          // twin of handleManualRateChange's own onChange
-                          // branch below; it typed into the same field, so
-                          // it must not touch actualExchangeRate either.
-                          const next = raw === '' ? 0 : Number(raw) || 0
-                          setExchangeRate(next)
-                          return
-                        }
-                        handleManualRateChange(raw === '' ? null : Number(raw) || 0)
-                      }}
-                      style={{
-                        ...numberInputStyle,
-                        background: currency === 'THB' ? '#F1F5F9' : '#FFFFFF',
-                        color: currency === 'THB' ? '#475569' : '#0F172A',
-                        width: 'auto',
-                        flex: '1 1 auto',
-                        minWidth: 0,
-                      }}
+                      type="text"
+                      value={country}
+                      onChange={(e) => setCountry(e.target.value)}
+                      placeholder="e.g. USA"
+                      style={inputStyle}
                     />
-                    {api.mode === 'ems' && currency !== 'THB' && (
-                      <button
-                        data-testid="external-use-bank-rate"
-                        type="button"
-                        onClick={useBankRate}
-                        disabled={rateLoading}
-                        title="Refetch today's bank rate and drop any manual edit"
+                  </div>*/}
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>Brand</label>
+                    <input
+                      type="text"
+                      value={brand}
+                      onChange={(e) => setBrand(e.target.value)}
+                      placeholder="e.g. Webasto"
+                      style={inputStyle}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr)', gap: '16px', alignItems: 'start', marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #F1F5F9' }}>
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>Currency</label>
+                    <select
+                      data-testid="external-currency-select"
+                      value={currency}
+                      onChange={(e) =>
+                        handleCurrencyChange(e.target.value as CurrencyCode)
+                      }
+                      style={selectStyle}
+                    >
+                      {CURRENCY_OPTIONS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>
+                      Exchange Rate (1 {currency} → THB)
+                      {rateSource === 'manual' && (
+                        <span
+                          data-testid="external-rate-edited-label"
+                          style={{
+                            marginLeft: '6px',
+                            fontSize: '11px',
+                            fontWeight: 400,
+                            color: '#b6473f',
+                          }}
+                        >
+                          edited
+                        </span>
+                      )}
+                    </label>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', minWidth: 0 }}>
+                      <input
+                        data-testid="external-rate-input"
+                        type="number"
+                        min="0"
+                        step="0.000001"
+                        value={exchangeRate ?? ''}
+                        disabled={currency === 'THB'}
+                        placeholder={api.mode === 'ems' && currency !== 'THB' && exchangeRate === null ? '0.000000' : undefined}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          if (api.mode !== 'ems') {
+                            // claude_prompt.txt, fix 1: "Nothing else in the
+                            // file may write actualExchangeRate from a typed
+                            // or derived value" -- this is the non-'ems'-mode
+                            // twin of handleManualRateChange's own onChange
+                            // branch below; it typed into the same field, so
+                            // it must not touch actualExchangeRate either.
+                            const next = raw === '' ? 0 : Number(raw) || 0
+                            setExchangeRate(next)
+                            return
+                          }
+                          handleManualRateChange(raw === '' ? null : Number(raw) || 0)
+                        }}
                         style={{
-                          height: '32px',
-                          padding: '0 10px',
-                          fontSize: '11px',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                          border: '1px solid #CBD5E1',
-                          borderRadius: '6px',
-                          background: '#FFFFFF',
-                          color: '#0F172A',
-                          cursor: rateLoading ? 'not-allowed' : 'pointer',
+                          ...numberInputStyle,
+                          background: currency === 'THB' ? '#F1F5F9' : '#FFFFFF',
+                          color: currency === 'THB' ? '#475569' : '#0F172A',
+                          width: 'auto',
+                          flex: '1 1 auto',
+                          minWidth: 0,
+                        }}
+                      />
+                      {api.mode === 'ems' && currency !== 'THB' && (
+                        <button
+                          data-testid="external-use-bank-rate"
+                          type="button"
+                          onClick={useBankRate}
+                          disabled={rateLoading}
+                          title="Refetch today's bank rate and drop any manual edit"
+                          style={{
+                            height: '44px',
+                            padding: '0 12px',
+                            fontSize: '12px',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                            border: '1px solid #CBD5E1',
+                            borderRadius: '8px',
+                            background: '#FFFFFF',
+                            color: '#0F172A',
+                            cursor: rateLoading ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          {rateLoading ? 'Loading…' : 'Use bank rate'}
+                        </button>
+                      )}
+                    </div>
+                    {api.mode === 'ems' && currency !== 'THB' && rateSource === 'bank' && rateEntry && (
+                      <div data-testid="external-rate-info" style={{ marginTop: '5px', fontSize: '12px', color: '#2563eb' }}>
+                        Bank {Number(rateEntry.rateToTHB)} + {bufferPercent}% buffer = {exchangeRate ?? '—'} · rate of {rateEntry.effectiveDate}
+                        {' · '}{RATE_TYPE_LABELS[rateEntry.rateType] ?? rateEntry.rateType} · {rateEntry.source}
+                        {rateEntry.effectiveDate !== rateDate && (
+                          <> — rate of {rateEntry.effectiveDate} used</>
+                        )}
+                      </div>
+                    )}
+                    {api.mode === 'ems' && currency !== 'THB' && rateSource === 'loaded' && initialGroup?.exchangeRateDate && (
+                      <div data-testid="external-rate-loaded" style={{ marginTop: '5px', fontSize: '12px', color: '#64748B' }}>
+                        Rate of {initialGroup.exchangeRateDate} · stored
+                      </div>
+                    )}
+                    {api.mode === 'ems' && currency !== 'THB' && rateSource === 'loaded' && !initialGroup?.exchangeRateDate && (
+                      <div data-testid="external-rate-loaded" style={{ marginTop: '5px', fontSize: '12px', color: '#64748B' }}>
+                        Stored rate from when this was saved.
+                      </div>
+                    )}
+                    {api.mode === 'ems' && currency !== 'THB' && rateNotFoundFor && (
+                      <div data-testid="external-rate-not-found" style={{ marginTop: '5px', fontSize: '12px', color: '#b6473f' }}>
+                        No rate for {rateNotFoundFor.currency} on {rateNotFoundFor.date}
+                      </div>
+                    )}
+                    {api.mode === 'ems' && currency !== 'THB' && rateError && (
+                      <div data-testid="external-rate-error" style={{ marginTop: '5px', fontSize: '12px', color: '#b6473f' }}>
+                        Could not load exchange rates: {rateError}
+                      </div>
+                    )}
+                    {currency !== 'THB' && rateSource !== 'bank' && !rateError && !rateNotFoundFor && (
+                      <div
+                        style={{
+                          marginTop: '5px',
+                          fontSize: '12px',
+                          color: '#64748B',
                         }}
                       >
-                        {rateLoading ? 'Loading…' : 'Use bank rate'}
-                      </button>
+                        e.g. 1 {currency} = 35.5000 THB → enter 35.5000
+                      </div>
                     )}
                   </div>
-                  {api.mode === 'ems' && currency !== 'THB' && (
-                    <div style={{ marginTop: '5px' }}>
+                  {api.mode === 'ems' && currency !== 'THB' ? (
+                    <div style={fieldStyle}>
+                      <label htmlFor="external-rate-date" style={labelStyle}>Rate date</label>
                       <input
+                        id="external-rate-date"
                         data-testid="external-rate-date-input"
                         type="date"
                         value={rateDate}
                         onChange={(e) => handleDateChange(e.target.value)}
-                        style={{ ...inputStyle, fontSize: '12px', padding: '4px 6px', height: '26px' }}
+                        style={inputStyle}
                       />
                     </div>
+                  ) : (
+                    <div aria-hidden="true" />
                   )}
-                  {api.mode === 'ems' && currency !== 'THB' && rateSource === 'bank' && rateEntry && (
-                    <div data-testid="external-rate-info" style={{ marginTop: '5px', fontSize: '12px', color: '#2563eb' }}>
-                      Bank {Number(rateEntry.rateToTHB)} + {bufferPercent}% buffer = {exchangeRate ?? '—'} · rate of {rateEntry.effectiveDate}
-                      {' · '}{RATE_TYPE_LABELS[rateEntry.rateType] ?? rateEntry.rateType} · {rateEntry.source}
-                      {rateEntry.effectiveDate !== rateDate && (
-                        <> — rate of {rateEntry.effectiveDate} used</>
-                      )}
-                    </div>
-                  )}
-                  {api.mode === 'ems' && currency !== 'THB' && rateSource === 'loaded' && initialGroup?.exchangeRateDate && (
-                    <div data-testid="external-rate-loaded" style={{ marginTop: '5px', fontSize: '12px', color: '#64748B' }}>
-                      Rate of {initialGroup.exchangeRateDate} · stored
-                    </div>
-                  )}
-                  {api.mode === 'ems' && currency !== 'THB' && rateSource === 'loaded' && !initialGroup?.exchangeRateDate && (
-                    <div data-testid="external-rate-loaded" style={{ marginTop: '5px', fontSize: '12px', color: '#64748B' }}>
-                      Stored rate from when this was saved.
-                    </div>
-                  )}
-                  {api.mode === 'ems' && currency !== 'THB' && rateNotFoundFor && (
-                    <div data-testid="external-rate-not-found" style={{ marginTop: '5px', fontSize: '12px', color: '#b6473f' }}>
-                      No rate for {rateNotFoundFor.currency} on {rateNotFoundFor.date}
-                    </div>
-                  )}
-                  {api.mode === 'ems' && currency !== 'THB' && rateError && (
-                    <div data-testid="external-rate-error" style={{ marginTop: '5px', fontSize: '12px', color: '#b6473f' }}>
-                      Could not load exchange rates: {rateError}
-                    </div>
-                  )}
-                  {currency !== 'THB' && rateSource !== 'bank' && !rateError && !rateNotFoundFor && (
-                    <div
-                      style={{
-                        marginTop: '5px',
-                        fontSize: '12px',
-                        color: '#64748B',
-                      }}
-                    >
-                      e.g. 1 {currency} = 35.5000 THB → enter 35.5000
-                    </div>
-                  )}
-                </div>
-                <div style={fieldStyle}>
-                  <label htmlFor="currency-buffer" style={labelStyle}>
-                    Buffer (%)
-                  </label>
-                  <input
-                    id="currency-buffer"
-                    data-testid="currency-buffer-input"
-                    type="number"
-                    min={0}
-                    max={500}
-                    step="any"
-                    value={bufferPercent}
-                    onChange={(e) => {
-                      const value = e.target.value === '' ? 0 : Number(e.target.value)
-                      handleBufferChange(value)
-                    }}
-                    style={numberInputStyle}
-                  />
-                </div>               
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Shipping Cost Before VAT ({currency})</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.00000001"
-                    value={shippingCostFc}
-                    disabled={sourceType === 'local_purchase'}
-                    onChange={(e) =>
-                      setShippingCostFc(roundDecimal(Number(e.target.value) || 0, 6))
-                    }
-                    style={{
-                      ...numberInputStyle,
-                      background: sourceType === 'local_purchase' ? '#F1F5F9' : '#FFFFFF',
-                      color: sourceType === 'local_purchase' ? '#475569' : '#0F172A',
-                    }}
-                  />
-                  <div style={{ marginTop: '5px', fontSize: '12px', lineHeight: '16px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
-                    Shipping Cost Before VAT (THB): ฿
-                    {shippingCost.toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </div>
-                  <div style={{ marginTop: '3px', fontSize: '12px', lineHeight: '16px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
-                    + VAT 7% = ฿
-                    {shippingVat.toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </div>
-                </div>
-                {/*<div style={fieldStyle}>
-                  <label style={labelStyle}>Total Import Duty / Tax (THB)</label>
-                  <div style={readOnlyBoxStyle}>
-                    ฿{calculatedImportTax.toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </div>
-                  <div style={{ marginTop: '5px', fontSize: '12px', lineHeight: '16px', color: '#64748B' }}>
-                    Calculated from each part's Import Tax rate.
-                  </div>
-                </div>*/}
-                {/*<div style={fieldStyle}>
-                  <label style={labelStyle}>Warranty</label>
-                  <input
-                    type="text"
-                    value={warranty}
-                    onChange={(e) => setWarranty(e.target.value)}
-                    placeholder="Warranty terms"
-                    style={inputStyle}
-                  />
-                </div>*/}
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <label
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      fontSize: '14px',
-                      color: '#0F172A',
-                      cursor: 'pointer',
-                      minHeight: '44px',
-                    }}
-                  >
+                  <div style={fieldStyle}>
+                    <label htmlFor="currency-buffer" style={labelStyle}>
+                      Buffer (%)
+                    </label>
                     <input
-                      type="checkbox"
-                      checked={installationIncluded}
+                      id="currency-buffer"
+                      data-testid="currency-buffer-input"
+                      type="number"
+                      min={0}
+                      max={500}
+                      step="any"
+                      value={bufferPercent}
+                      onChange={(e) => {
+                        const value = e.target.value === '' ? 0 : Number(e.target.value)
+                        handleBufferChange(value)
+                      }}
+                      style={numberInputStyle}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '16px', alignItems: 'start', marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #F1F5F9' }}>
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>Shipping Cost Before VAT ({currency})</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.00000001"
+                      value={shippingCostFc}
+                      disabled={sourceType === 'local_purchase'}
                       onChange={(e) =>
-                        setInstallationIncluded(e.target.checked)
+                        setShippingCostFc(roundDecimal(Number(e.target.value) || 0, 6))
                       }
                       style={{
-                        width: '18px',
-                        height: '18px',
-                        minWidth: '18px',
-                        minHeight: '18px',
-                        margin: 0,
-                        accentColor: '#0284C7',
+                        ...numberInputStyle,
+                        background: sourceType === 'local_purchase' ? '#F1F5F9' : '#FFFFFF',
+                        color: sourceType === 'local_purchase' ? '#475569' : '#0F172A',
                       }}
                     />
-                    Installation Included
-                  </label>
+                    <div style={{ marginTop: '5px', fontSize: '12px', lineHeight: '16px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                      Shipping Cost Before VAT (THB): ฿
+                      {shippingCost.toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </div>
+                    <div style={{ marginTop: '3px', fontSize: '12px', lineHeight: '16px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                      + VAT 7% = ฿
+                      {shippingVat.toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </div>
+                  </div>
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>Estimated Delivery</label>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr minmax(88px, 1.15fr)',
+                        gap: '6px',
+                      }}
+                    >
+                      {/* Minimum delivery */}
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={estimatedDeliveryValue === 0 ? '' : estimatedDeliveryValue}
+                        onChange={(e) => {
+                          const value = Number(e.target.value)
+                          setEstimatedDeliveryValue(
+                            Number.isInteger(value) && value > 0 ? value : 0
+                          )
+                        }}
+                        placeholder="Min"
+                        style={{ ...numberInputStyle, padding: '0 8px' }}
+                      />
+
+                      {/* Maximum delivery */}
+                      <input
+                        type="number"
+                        min={estimatedDeliveryValue > 0 ? estimatedDeliveryValue : 1}
+                        step="1"
+                        value={estimatedDeliveryMaxValue === 0 ? '' : estimatedDeliveryMaxValue}
+                        onChange={(e) => {
+                          const value = Number(e.target.value)
+                          setEstimatedDeliveryMaxValue(
+                            Number.isInteger(value) && value > 0 ? value : 0
+                          )
+                        }}
+                        placeholder="Max"
+                        style={{ ...numberInputStyle, padding: '0 8px' }}
+                      />
+
+                      {/* Delivery unit */}
+                      <select
+                        value={estimatedDeliveryUnit}
+                        onChange={(e) =>
+                          setEstimatedDeliveryUnit(e.target.value as DeliveryUnit)
+                        }
+                        style={{ ...selectStyle, paddingRight: '30px', backgroundPosition: 'right 8px top 14px' }}
+                      >
+                        <option value="days">Days</option>
+                        <option value="weeks">Weeks</option>
+                        <option value="months">Months</option>
+                        <option value="years">Years</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style={{ paddingTop: '22px' }}>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        fontSize: '14px',
+                        color: '#0F172A',
+                        cursor: 'pointer',
+                        minHeight: '44px',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={installationIncluded}
+                        onChange={(e) =>
+                          setInstallationIncluded(e.target.checked)
+                        }
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          minWidth: '18px',
+                          minHeight: '18px',
+                          margin: 0,
+                          accentColor: '#0284C7',
+                        }}
+                      />
+                      Installation Included
+                    </label>
+                  </div>
+                  {/*<div style={fieldStyle}>
+                    <label style={labelStyle}>Total Import Duty / Tax (THB)</label>
+                    <div style={readOnlyBoxStyle}>
+                      ฿{calculatedImportTax.toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </div>
+                    <div style={{ marginTop: '5px', fontSize: '12px', lineHeight: '16px', color: '#64748B' }}>
+                      Calculated from each part's Import Tax rate.
+                    </div>
+                  </div>*/}
+                  {/*<div style={fieldStyle}>
+                    <label style={labelStyle}>Warranty</label>
+                    <input
+                      type="text"
+                      value={warranty}
+                      onChange={(e) => setWarranty(e.target.value)}
+                      placeholder="Warranty terms"
+                      style={inputStyle}
+                    />
+                  </div>*/}
                 </div>
               </div>
             </div>
@@ -1845,7 +1861,7 @@ export default function ExternalPartForm({
                               })
                             }
                             placeholder="Part name"
-                            style={inputStyle}
+                            style={cellInputStyle}
                           />
                         </div>
                         <div style={bodyCellStyleFor(false, false)}>
@@ -1862,7 +1878,7 @@ export default function ExternalPartForm({
                                 ),
                               })
                             }
-                            style={numberInputStyle}
+                            style={cellNumberStyle}
                           />
                         </div>
                         <div style={bodyCellStyleFor(false, false)}>
@@ -1878,7 +1894,7 @@ export default function ExternalPartForm({
                             }
                             disabled={unitsLoading}
                             style={{
-                              ...tableSelectStyle,
+                              ...cellSelectStyle,
                               color: unitMissing ? '#64748B' : '#0F172A',
                               borderColor: showUnitError
                                 ? '#d32f2f'
@@ -1930,12 +1946,12 @@ export default function ExternalPartForm({
                             placeholder={
                               showForeignCost ? currency : '0.0000'
                             }
-                            style={numberInputStyle}
+                            style={cellNumberStyle}
                           />
                         </div>
                         {showForeignCost && (
                           <div style={bodyCellStyleFor(false, false)}>
-                            <div style={readOnlyBoxStyle}>
+                            <div style={cellValueStyle}>
                               ฿
                               {costTHB.toLocaleString('en-US', {
                                 minimumFractionDigits: 2,
@@ -1953,17 +1969,17 @@ export default function ExternalPartForm({
                               })
                             }
                             style={{
-                              ...numberInputStyle,
-                              paddingRight: '32px',
+                              ...cellNumberStyle,
+                              paddingRight: '26px',
                               backgroundImage: chevronBg,
                               backgroundRepeat: 'no-repeat',
-                              backgroundPosition: 'right 8px top 14px',
-                              backgroundSize: '16px 16px',
+                              backgroundPosition: 'right 6px center',
+                              backgroundSize: '14px 14px',
                             }}
                           />
                         </div>
                         <div style={bodyCellStyleFor(false, false)}>
-                          <div style={readOnlyBoxStyle}>
+                          <div style={cellValueStyle}>
                             ฿
                             {part.unitPrice.toLocaleString('en-US', {
                               minimumFractionDigits: 2,
@@ -1972,7 +1988,7 @@ export default function ExternalPartForm({
                           </div>
                         </div>
                         <div style={bodyCellStyleFor(false, false)}>
-                          <div style={readOnlyBoxStyle}>
+                          <div style={{ ...cellValueStyle, color: '#0F172A', fontWeight: 600 }}>
                             ฿
                             {lineTotal.toLocaleString('en-US', {
                               minimumFractionDigits: 2,
@@ -1985,7 +2001,7 @@ export default function ExternalPartForm({
                             value={importTaxPercent}
                             disabled={sourceType !== 'import'}
                             onChange={(e) => updatePart(part.id, { importTaxPercent: Number(e.target.value) })}
-                            style={{ ...tableSelectStyle, fontSize: '12px' }}
+                            style={{ ...cellSelectStyle, fontSize: '13px' }}
                           >
                             {IMPORT_TAX_OPTIONS.map((rate) => (
                               <option key={rate} value={rate}>{rate}%</option>
@@ -2024,7 +2040,7 @@ export default function ExternalPartForm({
                                   })
                                 }
                                 style={{
-                                  ...numberInputStyle,
+                                  ...cellNumberStyle,
                                   borderColor: showWeightError
                                     ? '#d32f2f'
                                     : '#ccc',
@@ -2099,7 +2115,7 @@ export default function ExternalPartForm({
                                       })
                                     }
                                     style={{
-                                      ...numberInputStyle,
+                                      ...cellNumberStyle,
                                       height: '30px',
                                       minHeight: '30px',
                                       borderColor:
@@ -2143,18 +2159,21 @@ export default function ExternalPartForm({
                             onClick={() => removePart(part.id)}
                             title="Remove part"
                             aria-label="Remove part"
+                            onMouseEnter={(e) => { e.currentTarget.style.background = '#FEF2F2' }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent' }}
                             style={{
-                              width: '44px',
-                              height: '44px',
-                              minWidth: '44px',
-                              minHeight: '44px',
+                              width: '32px',
+                              height: '32px',
+                              minWidth: '32px',
+                              minHeight: '32px',
+                              marginTop: '2px',
                               padding: 0,
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              border: '1px solid #CBD5E1',
-                              borderRadius: '8px',
-                              background: '#FFFFFF',
+                              border: 0,
+                              borderRadius: '6px',
+                              background: 'transparent',
                               cursor: 'pointer',
                             }}
                           >

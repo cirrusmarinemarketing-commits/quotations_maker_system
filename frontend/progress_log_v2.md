@@ -1,3 +1,128 @@
+## 2026-12-24 10:28:16 (Asia/Bangkok, UTC+7)
+
+### External Source: จัด grid ส่วน Source ใหม่ (impeccable layout)
+
+**คำสั่ง:** ผู้ใช้ส่งภาพส่วน Source ของฟอร์ม Add External Source ขอให้ใช้ skill จัด grid ใหม่
+- skill: `impeccable` คำสั่ง `layout` (อ่าน `reference/layout.md`) โหมด Operate รักษาดีไซน์เดิมของฟอร์ม
+
+**การประเมิน layout เดิม:** grid 3 คอลัมน์เท่ากันที่วางช่องตามลำดับโค้ด
+1. Buffer (%) ซึ่งใช้บวกกับเรทธนาคาร อยู่คนละแถวกับ Exchange Rate
+2. Estimated Delivery (ขนส่ง) อยู่แถวเดียวกับ Currency
+3. ช่อง Exchange Rate สูงมาก (ช่องเรท + ปุ่ม + ช่องวันที่ + ข้อความ) จึงเกิดที่ว่างใต้ช่องข้างๆ
+4. Installation Included อยู่แถวเดียวโดดๆ
+5. ระยะห่างเท่ากันหมด ไม่เห็นการแบ่งกลุ่ม
+
+**แนวคิดใหม่:** อ่านจากบนลงล่างเป็น ผู้ขาย → เงินและเรท → ขนส่ง ระยะในกลุ่มแน่น (gap 16px) ระหว่างกลุ่มห่างกว่า (20px + เส้นบาง #F1F5F9 + 20px) ลำดับใน DOM ตรงกับลำดับที่เห็น
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว `src/components/ExternalPartForm.tsx`, CRLF; สำรองไฟล์ไว้ใน scratchpad ก่อนแก้):**
+1. แทน grid เดิม (`repeat(3, minmax(0, 1fr))`, gap `20px 16px`) ด้วยกล่อง padding `20px 24px 24px` (เท่าเดิม) และ grid ย่อย 3 กลุ่ม:
+   - **กลุ่ม 1** `repeat(3, 1fr)`: Source Type | Supplier * | Brand (ลำดับเดิม คง comment ช่อง Country ไว้)
+   - **กลุ่ม 2** `1fr 1.4fr 1fr 0.8fr`: Currency | Exchange Rate (ช่องเรท + ปุ่ม Use bank rate + ข้อความสถานะเดิมทั้งหมด) | **Rate date** | Buffer (%)
+   - **กลุ่ม 3** `repeat(3, 1fr)`: Shipping Cost Before VAT (+ บรรทัด THB / VAT เดิม) | Estimated Delivery | Installation Included (ตัวห่อเปลี่ยนจาก `gridColumn: '1 / -1'` เป็น `paddingTop: '22px'` ให้ checkbox ตรงแนวกับช่องกรอก) และคง comment ช่อง Total Import Duty / Warranty ไว้ในกลุ่มนี้
+2. ช่องวันที่ของเรท: เดิมเป็นช่องเล็ก (สูง 26px, ตัวอักษร 12px) อยู่ใต้ช่องเรทโดยไม่มีป้าย ตอนนี้เป็นช่องของตัวเอง มี**ป้ายใหม่ "Rate date"** (`htmlFor`/`id="external-rate-date"`) ใช้ `inputStyle` เดียวกับช่องอื่น เงื่อนไขการแสดงเดิม (`api.mode === 'ems' && currency !== 'THB'`) `data-testid`, `value` และ `onChange` เดิม กรณีไม่แสดงจะใส่ `<div aria-hidden="true" />` แทน เพื่อให้ Buffer อยู่คอลัมน์ที่ 4 เสมอ
+3. ปุ่ม "Use bank rate": ความสูงจาก 32px เป็น 44px (เท่าช่องเรท), padding `0 10px` เป็น `0 12px`, ตัวอักษร 11px เป็น 12px, มุม 6px เป็น 8px ข้อความ, `title`, `disabled` และ `onClick` เดิม
+4. เพิ่มคอมเมนต์ 1 บรรทัดอธิบายการจัดกลุ่ม ท่อนที่ย้ายเพิ่มย่อหน้า 2 ช่อง และตัดช่องว่างท้ายบรรทัดของท่อน Buffer
+- **ไม่ได้เปลี่ยน:** logic, state, handler, validation, `data-testid` ทุกตัว, ข้อความเดิมทั้งหมด, ตาราง Parts, ส่วน Summary, ไฟล์อื่น, backend, database, dev server, git
+
+**การตรวจสอบที่ทำจริง:**
+- `diff` เทียบไฟล์สำรองแบบไม่สนลำดับและช่องว่าง: ต่างกันเฉพาะตัวห่อ grid เดิม, ช่องวันที่เดิม (`marginTop: '5px'` + style 26px), ตัวห่อ `gridColumn: '1 / -1'` ที่ถูกแทน และบรรทัดใหม่ตามรายการด้านบน ไม่มีบรรทัด logic หายไป
+- จำนวนบรรทัด: ช่วงเดิม 392 บรรทัด ย้ายไปใช้ 371 บรรทัด ส่วน 21 บรรทัดที่ตัดออกคือ grid เดิม 9 + ช่องวันที่เดิม 11 + แท็กปิด 1
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0
+- `npx eslint src/components/ExternalPartForm.tsx`: 4 error `react-hooks/set-state-in-effect` เดิม (บรรทัด 475, 546, 559, 568 เหมือนก่อนแก้)
+- `npx vitest run`: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour
+- `impeccable detect --scope layout`: ไม่พบปัญหา (`[]`)
+- ไฟล์เป็น CRLF ทุกบรรทัด
+
+**ความผิดพลาดระหว่างทำ (แจ้งตามจริง):**
+- รอบแรกของ script PowerShell ที่ประกอบโค้ด ผมตั้งชื่อฟังก์ชันช่วยว่า `R` ซึ่งชนกับคำสั่งในตัว (`Invoke-History`) ทำให้ท่อนโค้ดไม่ถูกใส่ แต่ไฟล์ถูกเขียนทับไปแล้ว
+- ผมกู้คืนจากไฟล์สำรองทันที (sha256 ตรงกับไฟล์สำรองทุกไบต์) แล้วรันใหม่ด้วยชื่อ `Take` พร้อมตรวจขนาดทุกท่อนและหยุดเมื่อผิดพลาด
+- ไม่มีข้อมูลเสียหาย
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้าจอจริง (กฎห้ามใช้ browser แบบ screenshot) ต้องให้ผู้ใช้ตรวจ: ความกว้างคอลัมน์ Exchange Rate (ป้าย + "edited" + ปุ่ม), กรณีสกุลเงิน THB (ไม่มี Rate date และปุ่ม), ข้อความสถานะเรทที่ยาว และ checkbox Installation ที่ต้องตรงแนว
+
+## 2026-12-24 10:24:04 (Asia/Bangkok, UTC+7)
+
+### แก้ช่อง Selling แสดง `฿-0.00` ในตาราง Parts (External Source)
+
+**คำสั่ง:** ตรวจหาต้นเหตุของ `฿-0.00` แล้วแก้
+
+**ต้นเหตุ (ยืนยันด้วยการรันจริง):**
+- ราคาขายมาจาก `calculateSellingPrice` ซึ่งเรียก `ceilToTen(value)` ใน `src/utils/externalPartsAllocation.ts`
+- `ceilToTen` คำนวณ `Math.ceil((value - 0.0001) / 10) * 10` เมื่อราคาเป็น 0 (หรือน้อยกว่า 0.0001) จะได้ `Math.ceil(-0.00001) = -0` คูณ 10 แล้วเป็น **-0** ของ JavaScript
+- `(-0).toLocaleString(...)` ได้ `"-0.00"` ช่อง Selling จึงแสดง `฿-0.00`
+- ช่อง Total แสดง `฿0.00` ถูกต้อง เพราะผ่าน `moneyToCents` / `centsToMoney` ก่อน
+- ค่าที่ส่งไปบันทึกไม่ได้รับผลกระทบ (`JSON.stringify(-0)` เป็น `"0"`) ปัญหาจึงอยู่ที่การแสดงผลเท่านั้น
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว: `src/utils/externalPartsAllocation.ts`, CRLF):**
+- `ceilToTen`: เก็บผลไว้ใน `result` แล้วส่งคืน `result === 0 ? 0 : result` (แปลง -0 เป็น 0; ค่าอื่นไม่เปลี่ยน) พร้อมคอมเมนต์ 1 บรรทัด
+- **ไม่ได้แตะ:** `calculateSellingPrice`, ค่า tolerance, การปัดขึ้นเป็นหลักสิบ, ไฟล์อื่น, backend, database, git
+
+**การตรวจสอบที่ทำจริง:**
+- ก่อนแก้ (node): `ceilToTen(0)` และ `ceilToTen(0.00005)` ได้ -0 และแสดง "-0.00"
+- หลังแก้ (test ชั่วคราวของ vitest ลบแล้ว ตรวจแล้วว่าไม่มีไฟล์ `zz_` เหลือ): 0 ได้ 0.00, 0.00005 ได้ 0.00, 0.0001 ได้ 0.00, 0.0002 ได้ 10.00, 1 ได้ 10.00, 53026.204 ได้ 53,030.00, 53030.00001 ได้ 53,030.00 ไม่มี -0 แล้ว และค่าอื่นเหมือนก่อนแก้; `calculateSellingPrice(0, 54)` ได้ 0.00, `calculateSellingPrice(32180, 54)` ได้ 53,030.00
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0
+- `npx vitest run`: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour (รวม `externalPartsAllocation.test.ts` ที่ทดสอบ `ceilToTen` / `calculateSellingPrice` อยู่แล้ว ยังผ่านทั้งหมด)
+- `npx eslint src/utils/externalPartsAllocation.ts`: 1 error `'_currency' is defined but never used` ที่บรรทัด 90 (พารามิเตอร์เดิมของ `calculateSellingPrice`) มีอยู่ก่อนแล้ว ไม่ได้แก้
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้าจอจริงว่าช่อง Selling แสดง `฿0.00` แล้ว (กฎห้ามใช้ browser แบบ screenshot)
+
+**ข้อเสนอ (ยังไม่ได้ทำ เพราะไม่ได้อยู่ในคำสั่ง):** เพิ่ม test กรณี `ceilToTen(0)` ใน `externalPartsAllocation.test.ts` เพื่อกันปัญหานี้กลับมา
+
+## 2026-12-24 10:22:20 (Asia/Bangkok, UTC+7)
+
+### External Source: ปรับตารางกรอก Parts ให้กระชับ ไม่เสียพื้นที่
+
+**คำสั่ง:** เปลี่ยน UI ของช่องกรอกในรายการ Parts (ฟอร์ม Add External Source) พื้นที่จริงพอ แต่เสียไปกับ gap ต้องแสดงข้อมูลทุกอย่างเหมือนเดิม อ้างอิงหน้าตาจากตัวอย่าง cnippet-table (21st.dev) ทำด้วย inline style เดิมของไฟล์ ไม่ติดตั้งอะไรเพิ่ม
+
+**ต้นเหตุที่พบ:**
+1. คอลัมน์ Part Name ถูกบังคับ `minmax(608px, 1fr)` ทำให้ `partsTableMinWidth` อย่างน้อย 1496px เกินความกว้างของ dialog จึงเกิดแถบเลื่อนแนวนอน
+2. ช่องตัวเลขกว้าง 124px และมี padding 12px 8px
+3. ช่องกรอกสูง 44px ตัวอักษร 15px
+4. ค่าที่คำนวณให้ (Selling, Total, Cost THB) เป็นกล่องเทามีกรอบ
+5. ปุ่มลบมีกรอบ 44px
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว `src/components/ExternalPartForm.tsx`, CRLF; สำรองไฟล์ก่อนแก้ไว้ใน scratchpad แล้วเทียบด้วย diff):**
+1. **ความกว้างคอลัมน์** (`baseColumnWidths`)
+   - ไม่มีสกุลเงินต่างประเทศ: `minmax(240px, 1fr) 72px 92px 120px 104px 116px 124px`
+   - มีสกุลเงินต่างประเทศ: `minmax(240px, 1fr) 72px 92px 120px 116px 104px 116px 124px`
+   - stock: `96px 132px 80px`, Import Tax: `116px`, ปุ่มลบ: `52px`
+   - คอมเมนต์ยาวเดิมเปลี่ยนเป็นคอมเมนต์ 1 บรรทัด
+2. **`partsTableMinWidth`** จาก `1496 + (foreign ? 86 : 0) + (stock ? 280 : 0)` เป็น `1036 + (foreign ? 116 : 0) + (stock ? 308 : 0)`
+3. **`headerCellStyleFor`:** ตัวอักษร 12px น้ำหนัก 500 สี #64748B ไม่เป็นตัวพิมพ์ใหญ่ ไม่มี letter-spacing padding `8px 6px` (ขอบนอก 20px) หัว Part Name / Unit / Keep stock ชิดซ้าย ที่เหลือชิดขวา (เดิมจัดกลาง) ข้อความหัวคอลัมน์ไม่เปลี่ยน
+4. **`bodyCellStyleFor`:** padding จาก `12px 8px` (ขอบนอก 24px) เป็น `8px 6px` (ขอบนอก 20px)
+5. **สไตล์ใหม่เฉพาะตาราง:**
+   - `cellInputStyle` (สูง 36px, ตัวอักษร 14px, padding 0 10px, มุม 6px)
+   - `cellNumberStyle` (ชิดขวา, tabular)
+   - `cellSelectStyle` (ลูกศร 14px ห่างขวา 6px)
+   - `cellValueStyle` (ตัวเลขชิดขวา ไม่มีกรอบ)
+   - ช่องกรอกส่วนอื่นของฟอร์มยังเป็น 44px เหมือนเดิม
+6. **ใช้สไตล์ใหม่ในแถว:**
+   - Part name ใช้ `cellInputStyle`
+   - Qty, Unit Cost, น้ำหนัก (stock), Qty เก็บสต็อก ใช้ `cellNumberStyle`
+   - Unit ใช้ `cellSelectStyle`
+   - Markup ใช้ `cellNumberStyle` + ลูกศร 14px
+   - Import Tax % ใช้ `cellSelectStyle` ตัวอักษร 13px
+   - Cost (THB) และ Selling ใช้ `cellValueStyle`
+   - Total ใช้ `cellValueStyle` ตัวหนา 600 สีเข้ม
+7. **ปุ่มลบ:** จาก 44px มีกรอบ เป็น 32px ไม่มีกรอบ พื้นโปร่ง (hover พื้น #FEF2F2 ผ่าน `onMouseEnter` / `onMouseLeave`) ไอคอนแดงเดิม `aria-label` และ `title` เดิม
+8. **ลบค่าคงที่ที่ไม่มีที่ใช้แล้วจากการแก้นี้** (ต้องลบเพราะ tsc `noUnusedLocals` ไม่ผ่าน):
+   - `tableSelectStyle` (เดิมใช้แค่ในตาราง)
+   - `readOnlyBoxStyle` (เดิมใช้ในตาราง 3 จุด อีก 1 จุดอยู่ในโค้ดที่ถูก comment ไว้ คือช่อง "Total Import Duty / Tax (THB)" ถ้าเปิด comment กลับมาต้องเพิ่ม `readOnlyBoxStyle` คืน)
+- **ไม่ได้เปลี่ยน:** ข้อมูล, การคำนวณ, validation, ข้อความ error, คอลัมน์ทั้งหมด (รวมคอลัมน์ stock และ Cost THB), ปุ่ม Add Part, ส่วนอื่นของฟอร์ม, ไฟล์อื่น, backend, database, dev server, git
+
+**การตรวจสอบที่ทำจริง:**
+- `diff` เทียบไฟล์สำรอง: ทุกจุดที่เปลี่ยนอยู่ในส่วนสไตล์ (บรรทัด ~1045–1206) และในแถวของตาราง Parts (บรรทัด ~1848–2171) ตามรายการด้านบน
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0 (หลังลบ 2 ค่าคงที่)
+- `npx eslint src/components/ExternalPartForm.tsx`: 4 error `react-hooks/set-state-in-effect` ที่บรรทัด 475, 546, 559, 568 เป็นโค้ดเดิม ตรวจแล้วว่าเป็นบรรทัดเดียวกันในไฟล์สำรอง ไม่ได้แก้
+- `npx vitest run`: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour
+- ไฟล์เป็น CRLF ทุกบรรทัด
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้าจอจริง (กฎห้ามใช้ browser แบบ screenshot) ต้องให้ผู้ใช้ตรวจ: ไม่มีแถบเลื่อนแนวนอนบนจอปกติ, ความกว้างช่อง Markup (ตัวเลขกับลูกศร), กรณีมีสกุลเงินต่างประเทศ และกรณีมีคอลัมน์ stock
+
+**ปัญหาที่พบนอกคำสั่ง (รายงานเท่านั้น ไม่ได้แก้):**
+- ในภาพของผู้ใช้ ช่อง Selling แสดง `฿-0.00` (ลบศูนย์) เมื่อ Unit Cost เป็น 0 น่าจะเป็นค่า -0 จากการคำนวณราคาขายแล้วถูกจัดรูปแบบเป็น "-0.00" ยังไม่ได้ตรวจหาต้นเหตุ
+- `useEffect` 4 จุดที่ eslint ฟ้อง (ด้านบน)
+
 ## 2026-12-24 10:09:52 (Asia/Bangkok, UTC+7)
 
 ### Quotation List: ปรับดีไซน์ modal รายละเอียด (สี ตัวอักษร layout)
