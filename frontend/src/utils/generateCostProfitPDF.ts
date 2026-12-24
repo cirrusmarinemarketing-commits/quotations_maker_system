@@ -10,6 +10,7 @@ type Basis = 'quoted' | 'bank'
 const money = (n: number | null | undefined): string =>
   n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const moneyThb = (n: number | null | undefined): string => (n == null ? '—' : `${money(n)}THB`)
+const percentText = (n: number | null | undefined): string => (n == null ? '—' : `${Number(n.toFixed(2))}%`)
 
 // claude_prompt.txt ("Margin display: 3 decimal places..."): unchanged.
 function roundHalfUp3(n: number): number {
@@ -76,13 +77,15 @@ function collectRows(quotation: CostProfitQuotation): PdfRow[] {
 
 const COLS = [
   { key: 'qnum', label: 'Quotation #', w: 20.775 },
-  { key: 'part', label: 'Part lists', w: 47.09 },
+  // 12 mm moved from Part lists to the Import Tax % column so the table keeps its total width
+  { key: 'part', label: 'Part lists', w: 35.09 },
   { key: 'costFc', label: '', w: 23.545 },
   { key: 'costThbUnit', label: 'Cost price THB Per Unit', w: 23.545 },
   { key: 'qty', label: 'Qty.', w: 9.695 },
   { key: 'costThbTotal', label: 'Total Cost Price THB', w: 23.545 },
   { key: 'unit', label: 'Unit', w: 11.08 },
   { key: 'sell', label: 'Selling Price after Markup +VAT 7% +Shipping', w: 27.7 },
+  { key: 'taxPct', label: 'Import Tax %', w: 12 },
   { key: 'tax', label: 'Import Tax', w: 19.39 },
   { key: 'd10', label: 'Selling Price after Discount 10%', w: 23.545 },
   { key: 'd15', label: 'Selling Price after Discount 15%', w: 23.545 },
@@ -96,7 +99,7 @@ export function computeColumnEdges(margin: number): number[] {
     x += c.w
     edges.push(x)
   }
-  return edges // length 13: edges[0]=margin (left), edges[12]=tableRight
+  return edges // length COLS.length + 1: edges[0]=margin (left), edges[COLS.length]=tableRight
 }
 
 // --- Colour palette (fix 5) -- this list and no other colour. ---
@@ -166,8 +169,8 @@ export function buildCostProfitPDFDoc(
   }
 
   const colEdges = computeColumnEdges(margin)
-  const colX = colEdges.slice(0, 12)
-  const tableRight = colEdges[12]
+  const colX = colEdges.slice(0, COLS.length)
+  const tableRight = colEdges[COLS.length]
   const tableWidth = tableRight - margin
 
   // claude_prompt.txt ("finish the lower section"), Change 2, step 1: one
@@ -221,10 +224,11 @@ export function buildCostProfitPDFDoc(
     costThbTotal: COLS[5].label,
     unit: COLS[6].label,
     sell: COLS[7].label,
-    tax: COLS[8].label,
-    d10: COLS[9].label,
-    d15: COLS[10].label,
-    d20: COLS[11].label,
+    taxPct: COLS[8].label,
+    tax: COLS[9].label,
+    d10: COLS[10].label,
+    d15: COLS[11].label,
+    d20: COLS[12].label,
   }
 
   let y = margin
@@ -306,9 +310,11 @@ export function buildCostProfitPDFDoc(
       { label: 'Margin', value: marginStr(profit, quotation.twoTotals.revenue), fill: profitFill(profit) },
     ]
     const bandH = VALUE_BAND_H
+    // Column edges each band cell spans; Cost keeps unit+sell, Profit spans Import Tax %..d10, Margin d15..d20
+    const BAND_EDGE_COLS = [0, 2, 4, 6, 8, 11, COLS.length]
     for (let i = 0; i < 6; i++) {
-      const x0 = colEdges[2 * i]
-      const x1 = colEdges[2 * i + 2]
+      const x0 = colEdges[BAND_EDGE_COLS[i]]
+      const x1 = colEdges[BAND_EDGE_COLS[i + 1]]
       const w = x1 - x0
       const c = cells[i]
       pdf.setFillColor(...(c.fill ?? VALUE_BG))
@@ -415,10 +421,11 @@ export function buildCostProfitPDFDoc(
       { col: 5, text: moneyThb(totalCostThb), align: 'right', noWrap: true },
       { col: 6, text: line.unit ?? '—', align: 'center', noWrap: true },
       { col: 7, text: line.unitPriceIncVat != null ? moneyThb(line.unitPriceIncVat * line.qty) : moneyThb(null), align: 'right', noWrap: true, },
-      { col: 8, text: line.importTaxAmount != null ? moneyThb(line.importTaxAmount) : '—', align: 'right', noWrap: true },
-      { col: 9, text: discountedCell(10), align: 'right', noWrap: true },
-      { col: 10, text: discountedCell(15), align: 'right', noWrap: true },
-      { col: 11, text: discountedCell(20), align: 'right', noWrap: true },
+      { col: 8, text: percentText(line.importTaxPercent), align: 'center', noWrap: true },
+      { col: 9, text: line.importTaxAmount != null ? moneyThb(line.importTaxAmount) : '—', align: 'right', noWrap: true },
+      { col: 10, text: discountedCell(10), align: 'right', noWrap: true },
+      { col: 11, text: discountedCell(15), align: 'right', noWrap: true },
+      { col: 12, text: discountedCell(20), align: 'right', noWrap: true },
     ]
     const { lines, rowH } = measureRow(cells, ROW_SIZE)
     ensureSpace(rowH)
@@ -475,10 +482,11 @@ export function buildCostProfitPDFDoc(
       { col: 5, text: moneyThb(cost), align: 'right', noWrap: true },
       { col: 6, text: 'LOT', align: 'center', noWrap: true },
       { col: 7, text: charged, align: 'right', noWrap: true },
-      { col: 8, text: ' - ', align: 'right', noWrap: true },
-      { col: 9, text: charged, align: 'right', noWrap: true },
+      { col: 8, text: ' - ', align: 'center', noWrap: true },
+      { col: 9, text: ' - ', align: 'right', noWrap: true },
       { col: 10, text: charged, align: 'right', noWrap: true },
       { col: 11, text: charged, align: 'right', noWrap: true },
+      { col: 12, text: charged, align: 'right', noWrap: true },
     ]
     const { lines, rowH } = measureRow(cells, ROW_SIZE)
     ensureSpace(rowH)
@@ -568,10 +576,10 @@ export function buildCostProfitPDFDoc(
       { col: 3, text: '', align: 'right', bold: true, noWrap: true },
       { col: 5, text: moneyThb(sumCostThbColumn(rows)), align: 'right', bold: true, noWrap: true },
       { col: 7, text: moneyThb(sumColumn(rows, 'sell')), align: 'right', bold: true, noWrap: true },
-      { col: 8, text: moneyThb(quotation.totals.passThroughImportTax), align: 'right', bold: true, noWrap: true },
-      { col: 9, text: moneyThb(sumColumn(rows, 'd10')), align: 'right', bold: true, noWrap: true },
-      { col: 10, text: moneyThb(sumColumn(rows, 'd15')), align: 'right', bold: true, noWrap: true },
-      { col: 11, text: moneyThb(sumColumn(rows, 'd20')), align: 'right', bold: true, noWrap: true },
+      { col: 9, text: moneyThb(quotation.totals.passThroughImportTax), align: 'right', bold: true, noWrap: true },
+      { col: 10, text: moneyThb(sumColumn(rows, 'd10')), align: 'right', bold: true, noWrap: true },
+      { col: 11, text: moneyThb(sumColumn(rows, 'd15')), align: 'right', bold: true, noWrap: true },
+      { col: 12, text: moneyThb(sumColumn(rows, 'd20')), align: 'right', bold: true, noWrap: true },
     ]
     const { lines, rowH } = measureRow(cells, ROW_SIZE)
     ensureSpace(rowH)

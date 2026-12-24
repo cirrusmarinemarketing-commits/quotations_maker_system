@@ -106,6 +106,18 @@ type CtlRowState = {
   staffCounts?: LabourStaffCounts
 }
 
+// Mirrors ems-backend renumberForCompany: only the company prefix of a standard number changes
+const QUOTATION_PREFIX_BY_COMPANY_CODE: Record<string, string> = { CM: 'QTM', CA: 'QTA', CS: 'QTS' }
+
+function previewQuotationNumberForCompany(number: string, companyCode: string | null | undefined): string {
+  const prefixes = Object.values(QUOTATION_PREFIX_BY_COMPANY_CODE)
+  const oldPrefix = prefixes.find((prefix) => number.startsWith(prefix))
+  const rest = oldPrefix ? number.slice(oldPrefix.length) : ''
+  const newPrefix = QUOTATION_PREFIX_BY_COMPANY_CODE[String(companyCode ?? '').toUpperCase()]
+  if (!oldPrefix || !/^\d{9,}$/.test(rest) || !newPrefix) return number
+  return `${newPrefix}${rest}`
+}
+
 function bangkokToday() {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Bangkok',
@@ -428,6 +440,14 @@ function App() {
     () => ctlItemsForPdf.reduce((sum, item) => sum + item.total, 0),
     [ctlItemsForPdf]
   )
+
+  // Number prefix follows the selected company (also fixes numbers already out of step); the backend sets the real one on save
+  const displayQuotationNo = useMemo(() => {
+    if (!quotationNo || !companyId) return quotationNo
+    const companyCode = companies.find((company) => company.id === companyId)?.code
+    return previewQuotationNumberForCompany(quotationNo, companyCode)
+  }, [quotationNo, companyId, companies])
+  const isQuotationNoPreview = displayQuotationNo !== quotationNo
 
   const validUntil = useMemo(() => {
     const [year, month, day] = quotationDate.split('-').map(Number)
@@ -1052,7 +1072,8 @@ function App() {
     return {
       companyId: companyId || undefined,
       quotationDate,
-      quotationNo,
+      // Send the number shown in the form (prefix already matches the selected company)
+      quotationNo: displayQuotationNo,
       clientId: clientId || undefined,
       customerName: customerName.trim(),
       projectName: projectName.trim(),
@@ -1101,7 +1122,7 @@ function App() {
   }, [
     companyId,
     quotationDate,
-    quotationNo,
+    displayQuotationNo,
     clientId,
     customerName,
     projectName,
@@ -1194,7 +1215,8 @@ function App() {
 
       let number = quotationNo
 
-      if (!quotationId) {
+      // Save first for a new quotation, or when the number's prefix will change, so the PDF gets the stored number
+      if (!quotationId || isQuotationNoPreview) {
         const saved = await saveQuotation()
         if (!saved) return
         number = saved.number
@@ -1258,6 +1280,7 @@ function App() {
     quotationNo,
     companies,
     companyId,
+    isQuotationNoPreview,
     shippingRule,
     vesselName,
     focusErrorSummary,
@@ -1559,10 +1582,16 @@ function App() {
               <input
                 id="quotation-no"
                 type="text"
-                value={quotationNo}
+                value={displayQuotationNo}
                 placeholder="Generated when saved"
                 readOnly
+                aria-describedby={isQuotationNoPreview ? 'quotation-no-hint' : undefined}
               />
+              {isQuotationNoPreview && (
+                <p id="quotation-no-hint" className="field-hint">
+                  New company prefix — applied when you save. The final number may differ if it is already taken.
+                </p>
+              )}
             </div>
 
             {/* Row 2 — project first: it fills the customer when it has one */}
@@ -2463,7 +2492,7 @@ function App() {
           <section className="summary-card">
             <div className="summary-head">
               <h2 id="quotation-summary-heading">Summary</h2>
-              <span>{quotationNo || 'Not saved yet'}</span>
+              <span>{displayQuotationNo || 'Not saved yet'}</span>
             </div>
 
             <div className="summary-row">

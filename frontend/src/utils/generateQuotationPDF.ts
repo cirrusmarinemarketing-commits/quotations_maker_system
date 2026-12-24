@@ -1364,12 +1364,14 @@ export const generateQuotationPDF = async (data: QuotationData) => {
 	// the common font ratio from the previous round) -- only the shared
 	// row top (rowTop, passed in) and each block's own x changed.
 	const drawSignature = (rowTop: number) => {
-		const blockWidth = contentWidth / 3
+		// Four equal blocks now: Checked by sits between Prepared by and Approved by
+		const blockWidth = contentWidth / 4
 		const linePitch = 8 * FOOTER_FONT_RATIO
 		const datePitch = 13 * FOOTER_FONT_RATIO
 
 		const blocks: [string, string][] = [
 			['Prepared by', data.issuerName || '(..............................................)'],
+			['Checked by', '(..............................................)'],
 			['Approved by', '(..............................................)'],
 			['Customer Acceptance', '(..............................................)'],
 		]

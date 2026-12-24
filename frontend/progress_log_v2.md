@@ -1,3 +1,309 @@
+## 2026-12-24 15:16:11 (Asia/Bangkok, UTC+7)
+
+### Quotation PDF: เพิ่มช่องลายเซ็น "Checked by" / Cost & Profit PDF: เพิ่มคอลัมน์ "Import Tax %"
+
+**คำสั่ง:**
+1. ใน Quotation PDF ส่วนลายเซ็น เพิ่ม Checked By อีกช่อง
+2. ใน Cost & Profit PDF แสดงเปอร์เซ็นต์ภาษีนำเข้าของแต่ละรายการ (เพิ่มคอลัมน์)
+
+**ผู้ใช้เลือก:**
+- Checked by อยู่ระหว่าง Prepared by กับ Approved by
+- % มาจาก backend (ดึง ``import_tax_percent`` ที่บันทึกไว้ของแต่ละรายการ)
+- เป็นคอลัมน์ใหม่ "Import Tax %" ก่อนคอลัมน์ Import Tax
+
+**ข้อเท็จจริงที่ตรวจก่อนแก้:** ข้อมูล report เดิมส่งเฉพาะ ``importTaxAmount`` ต่อรายการ ส่วน % ต่อรายการเก็บอยู่ที่ ``sales.quotation_external_parts.import_tax_percent`` (ตรวจบน ``cirrus_db`` บนเครื่องแบบอ่านอย่างเดียว: เช่น QTA261201001 มีรายการ 15%, 30%, 20%)
+
+**การเปลี่ยนแปลงทั้งหมด (สำรองไฟล์ทุกไฟล์ก่อนแก้ไว้ใน scratchpad ของ session นี้):**
+
+*Quotation PDF*
+1. ``quotations/frontend/src/utils/generateQuotationPDF.ts`` ``drawSignature``: ``blockWidth`` จาก ``contentWidth / 3`` เป็น ``contentWidth / 4`` และเพิ่มช่อง ``['Checked by', '(..............................................)']`` ต่อจาก Prepared by พร้อมคอมเมนต์ 1 บรรทัด ช่องลายเซ็นจึงเป็น Prepared by | Checked by | Approved by | Customer Acceptance (บรรทัด Date เหมือนกันทุกช่อง) ฟอนต์และระยะบรรทัดเดิม
+2. ``generateQuotationPDF.test.ts``: test "places the signature row below both columns…" เดิมล็อกไว้ที่ 3 ช่อง (x = W/3, 2W/3 และ Date 3 บรรทัด) แก้เป็น 4 ช่อง (x = 0, W/4, W/2, 3W/4 และ Date 4 บรรทัด y เท่ากัน) ส่วนอื่นของ test ไม่ได้แก้
+
+*Cost & Profit: backend (ems-backend)*
+3. ``apps/ems-api/src/modules/sales/reports/cost-profit.service.ts``:
+   - type ``LineRow`` เพิ่ม ``import_tax_percent``
+   - SELECT รายการเพิ่ม ``qep.import_tax_percent::float8 AS import_tax_percent`` (join เดิม ``LEFT JOIN sales.quotation_external_parts qep``)
+   - mapping เพิ่ม ``importTaxPercent: l.import_tax_percent``
+4. ``cost-profit-calculator.ts``:
+   - ``RawLine`` เพิ่ม ``importTaxPercent?: number | null`` (ไม่บังคับ เพื่อให้ fixture เดิมยังใช้ได้)
+   - ``ReportLine`` เพิ่ม ``importTaxPercent: number | null``
+   - ฟังก์ชันใหม่ ``computeImportTaxPercent``: ใช้กฎเดียวกับ ``computeImportTaxAmount`` คือ ถ้าใช้ยอดที่บันทึกไว้ ใช้ % ที่บันทึกไว้ ถ้าคำนวณสำรองจาก % ของ lot ใช้ % ของ lot ไม่มีก็เป็น null
+   - บรรทัด part ใส่ค่า ส่วนบรรทัด shipping, import_tax, ctl และ discount (4 จุด) ใส่ ``importTaxPercent: null``
+
+*Cost & Profit: frontend*
+5. ``quotations/frontend/src/services/api.ts``: ``CostProfitLine`` เพิ่ม ``importTaxPercent?: number | null`` (ไม่บังคับ ถ้า backend ยังไม่ส่งมาจะแสดง "—")
+6. ``quotations/frontend/src/utils/generateCostProfitPDF.ts``:
+   - ``COLS``: Part lists จาก 47.09 เป็น 35.09 mm และแทรก ``{ key: 'taxPct', label: 'Import Tax %', w: 12 }`` ก่อน ``tax`` ความกว้างรวมเท่าเดิม (ขอบขวา 285 mm)
+   - ``colX`` / ``tableRight`` ใช้ ``COLS.length`` แทนเลข 12
+   - ``headerLabels`` เพิ่ม ``taxPct`` และเลื่อน index ของ tax, d10, d15, d20
+   - แถบสรุป 6 ช่อง: ใช้ ``BAND_EDGE_COLS = [0, 2, 4, 6, 8, 11, COLS.length]`` ช่อง Cost ยังกว้างเท่าเดิม (unit + sell, ``costCellW`` ไม่เปลี่ยน), Profit คลุม Import Tax % ถึง d10, Margin คลุม d15 ถึง d20
+   - แถว part: คอลัมน์ 8 = ``percentText(line.importTaxPercent)`` (จัดกลาง, ไม่มีค่าเป็น "—") และเลื่อน Import Tax, d10, d15, d20 ไปคอลัมน์ 9-12
+   - แถวค่าขนส่ง: คอลัมน์ 8 = " - " และเลื่อนที่เหลือ
+   - แถว Total: เลื่อน 8-11 เป็น 9-12 (คอลัมน์ % ว่าง)
+   - ฟังก์ชันใหม่ ``percentText`` (ทศนิยมสูงสุด 2 ตำแหน่ง)
+   - มีคอมเมนต์ 1 บรรทัดตามจุดที่แก้
+- **ไม่ได้แตะ:** ฐานข้อมูล (ไม่มี migration), การคำนวณยอดเงินใดๆ, ส่วนอื่นของ PDF, process ที่รันอยู่, git
+
+**การตรวจสอบที่ทำจริง:**
+- ``generateQuotationPDF.test.ts``: ผ่าน 57/57
+- ``generateCostProfitPDF.test.ts``: ผ่าน 24/24 (ไม่ต้องแก้ test)
+- ``npx vitest run`` (frontend ทั้งหมด): ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour
+- ``npx tsc -p tsconfig.app.json --noEmit`` (frontend): exit 0
+- ``npx eslint`` ไฟล์ frontend ที่แก้: ผลเหมือนก่อนแก้ทุกข้อ (1 no-useless-assignment, 6 no-explicit-any ซึ่งมีอยู่เดิม)
+- backend: spec ของ ``sales/reports`` ผ่าน 30/30 และ ``npx tsc -p tsconfig.json --noEmit`` 0 error
+- SQL ใหม่รันได้จริงบน ``cirrus_db`` บนเครื่อง (psql read-only) คืนค่า ``import_tax_percent`` ของแต่ละรายการ
+- test ชั่วคราว (ลบแล้ว ตรวจแล้วว่าไม่มีไฟล์ ``zz_`` เหลือ):
+  - สร้าง Cost & Profit PDF ที่มีรายการ 15%, 30% และไม่มีค่า: คอลัมน์ใหม่แสดง "15%", "30%" และ "—" ขอบขวาของตาราง 285.00 mm เท่าเดิม แถบ Profit/Margin อยู่ฝั่งขวาเต็มความกว้าง
+  - วัดด้วยฟอนต์ Sarabun จริง: หัว "Import Tax %" ตัดเป็น "Import" / "Tax %" ที่ขนาดหัวตาราง 6.5pt ค่า "12.5%" กว้าง 6.43 mm จากพื้นที่ 8.47 mm
+- ทุกไฟล์ใช้ line ending เดิม (frontend CRLF, backend LF)
+
+**ผลข้างเคียงที่ควรรู้:**
+- คอลัมน์ Part lists แคบลง 12 mm (พื้นที่ข้อความ 43.56 เหลือ 31.56 mm) ชื่อรายการยาวๆ จะตัดบรรทัดมากขึ้น แถวจึงสูงขึ้น
+- % จะแสดงได้เมื่อ backend ที่หน้าเว็บเรียกใช้มีการแก้ข้อ 3-4 ถ้ายังไม่มี คอลัมน์จะแสดง "—"
+- รายการเก่าที่มียอดภาษีแต่ไม่ได้บันทึก % ไว้ จะแสดง "—"
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้เปิดไฟล์ PDF จริงที่ export จากหน้าเว็บ
+
+## 2026-12-24 14:19:13 (Asia/Bangkok, UTC+7)
+
+### แก้ frontend: payload ตอนบันทึกส่งเลขเก่า ทั้งที่ช่องแสดงเลขใหม่
+
+**คำสั่ง:** "ตรวจสอบ frontend สิ ปัญหาไม่ได้อยู่ที่ฐานข้อมูล"
+
+**ต้นเหตุ (frontend):**
+- ช่อง Quotation No. แสดง ``displayQuotationNo`` (เช่น QTS261224001) แต่ ``buildQuotationPayload`` ใน ``quotations/frontend/src/App.tsx`` ส่ง ``quotationNo`` ซึ่งเป็นเลขที่โหลดมา (QTM261224001)
+- ตอนบันทึก หน้าเว็บจึงส่งเลขเก่าไปให้ backend ไม่ตรงกับที่ผู้ใช้เห็น
+- รายงาน 14:17:27 ของผมสรุปว่าปัญหาอยู่ที่ backend โดยไม่ได้ตรวจ payload ของ frontend ก่อน **รายงานนั้นไม่ครบ** ต้นเหตุนี้อยู่ใน frontend
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว ``App.tsx``, CRLF; สำรองไฟล์ไว้ใน scratchpad ของ session นี้):**
+1. ``buildQuotationPayload``: ``quotationNo,`` เปลี่ยนเป็น ``quotationNo: displayQuotationNo,`` พร้อมคอมเมนต์ 1 บรรทัด
+2. dependency ของ ``useCallback`` นั้น: ``quotationNo`` เปลี่ยนเป็น ``displayQuotationNo``
+- ใบใหม่ที่ยังไม่มีเลข: ``displayQuotationNo`` = ``quotationNo`` = ค่าว่าง ส่งเหมือนเดิม
+- ใบที่ตัวย่อตรงกับบริษัทอยู่แล้ว: ส่งเลขเดิมเหมือนเดิม
+- ``exportPDF`` ใช้ payload เดียวกัน (``...buildQuotationPayload()`` แล้วตามด้วย ``quotationNo: number``) ไม่ได้แก้
+- **ไม่ได้แตะ:** backend, ฐานข้อมูล, ``.env``, process, git
+
+**การตรวจสอบที่ทำจริง:**
+- ``diff`` เทียบไฟล์สำรอง: เปลี่ยน 2 บรรทัดตามรายการ
+- ``npx tsc -p tsconfig.app.json --noEmit``: exit 0
+- ``npx eslint src/App.tsx``: ข้อความเหมือนก่อนแก้ทุกข้อ ไม่มีปัญหาใหม่
+- ``npx vitest run``: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour
+- ไฟล์เป็น CRLF ทุกบรรทัด
+
+**สิ่งที่ยังไม่ได้ตรวจ:**
+- ยังไม่ได้บันทึกจริงผ่านหน้าเว็บ ผู้ใช้ต้อง reload แล้วลองบันทึกใบ QTM261224001 อีกครั้ง
+- ยังไม่ได้เห็นโค้ด backend ที่หน้าเว็บเรียกใช้อยู่ ว่าเขียนเลขจาก ``quotationNo`` ที่ส่งไปหรือไม่ ems-backend บนเครื่อง (``create-quotation.dto.ts`` มี ``quotationNo?: string``) ไม่ได้ใช้ค่านี้ใน ``replace()`` แต่ใช้ ``renumberForCompany`` ซึ่งให้ผลเดียวกันกับเลขที่หน้าเว็บแสดง
+
+## 2026-12-24 14:17:27 (Asia/Bangkok, UTC+7)
+
+### ตรวจสอบ: เลขขึ้น QTS ในหน้าแก้ไข แต่บันทึกแล้วยังเป็น QTM261224001 (ไม่มีการแก้โค้ด)
+
+**ที่มา:** ผู้ใช้ส่งภาพ: เลือก Cirrus Marine Services ช่อง Quotation No. ขึ้น QTS261224001 แต่หลังบันทึก ข้อความเป็น "Quotation saved (QTM261224001)" เลขไม่ถูกบันทึก
+
+**สิ่งที่ตรวจ (อ่านอย่างเดียว):**
+1. ``cirrus_db`` บนเครื่อง (psql, ``default_transaction_read_only=on``):
+   - ไม่มีใบเลข ``QT?2612240%`` (ไม่มี QTM261224001)
+   - ใบเดียวที่ถูกแก้ในชั่วโมงล่าสุดคือ ``QTS261212001`` บริษัท CS แก้เมื่อ 12-24 14:13:17 ตัวย่อตรงกับบริษัท
+2. ``quotations/frontend/.env`` ถูกแก้เมื่อ 2026-12-24 14:13:57 ค่า ``VITE_EMS_API_URL=https://api.cirrusgroupworkspace.com``
+3. ``ems-backend/.env`` (แก้ครั้งสุดท้าย 2026-12-23 07:43:50) ชี้ ``localhost:5432/cirrus_db`` process ems-backend บนเครื่องเริ่มเมื่อ 13:52:41 (มีโค้ด ``renumberForCompany``)
+
+**สรุป:**
+- การบันทึกในภาพไปที่ backend ของ ``api.cirrusgroupworkspace.com`` ซึ่งยังไม่มีการแก้ใน ems-backend (รายงาน 13:54:02) ``replace()`` รุ่นเดิมไม่เขียนคอลัมน์ ``number`` และไม่อ่านเลขที่ frontend ส่งไป จึงบันทึกบริษัทได้แต่เลขคงเดิม
+- frontend ทำงานตามที่ออกแบบ (แสดงเลขตัวอย่าง + ส่งบริษัทใหม่) เลขที่บันทึกจริงต้องให้ backend ที่ frontend เรียกใช้มีโค้ดจากรายงาน 13:54:02
+- ไม่มีการแก้ไฟล์ใด ไม่มีการเขียนฐานข้อมูล ไม่ได้แตะ process, ``.env`` หรือ git
+
+## 2026-12-24 14:11:22 (Asia/Bangkok, UTC+7)
+
+### แก้เลขตัวอย่างใน frontend: เทียบตัวย่อกับบริษัทที่เลือกโดยตรง (ครอบคลุมใบที่ไม่ตรงกันอยู่แล้ว)
+
+**คำสั่ง:** "ไม่ใช่สร้างใบใหม่ แค่เปลี่ยนเลข Quotation number เท่านั้น ตรวจ frontend"
+
+**สิ่งที่ตรวจ:**
+- ``cirrus_db`` บนเครื่อง (psql read-only): ไม่มีใบที่ถูกสร้างหรือแก้ใน 3 ชั่วโมงล่าสุด (0 แถว) จึงไม่มีใบใหม่เกิดขึ้น
+- การบันทึกในหน้าแก้ไขใช้ ``api.updateQuotation`` (PUT ด้วย ``quotationId`` เดิม) เมื่อมี ``quotationId`` อยู่แล้ว เป็นการอัปเดตใบเดิม ไม่สร้างใบใหม่ (การบันทึกก่อน Export ก็ผ่าน ``saveQuotation`` ตัวเดียวกัน)
+- **บั๊กในโค้ดที่ผมเพิ่มเองในรายงาน 14:06:12:** เลขตัวอย่างแสดงเฉพาะเมื่อบริษัทที่เลือก**ต่างจากที่บันทึกไว้** (``companyId !== savedCompanyId``) เคสในภาพของผู้ใช้ (ใบที่บันทึกเป็น Cirrus Marine Services / CS อยู่แล้ว แต่เลขยังเป็น QTA261224002) บริษัทไม่ได้เปลี่ยน ช่องจึงยังแสดง QTA
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว ``quotations/frontend/src/App.tsx``, CRLF; สำรองไฟล์ก่อนแก้ไว้ใน scratchpad ของ session นี้):**
+1. ``displayQuotationNo``: เลิกเทียบกับ ``savedCompanyId`` คำนวณจากรหัสบริษัทที่เลือกอยู่โดยตรงทุกครั้ง (``previewQuotationNumberForCompany(quotationNo, code)``) ถ้าตัวย่อไม่ตรงก็แสดงเลขที่เปลี่ยนตัวย่อแล้ว dependency เหลือ ``[quotationNo, companyId, companies]`` คอมเมนต์ 1 บรรทัดเปลี่ยนตาม
+2. ``exportPDF``: เงื่อนไขบันทึกก่อนเปลี่ยนจาก ``!quotationId || companyId !== savedCompanyId`` เป็น ``!quotationId || isQuotationNoPreview`` (บันทึกเมื่อเลขจะเปลี่ยน) dependency ``savedCompanyId`` เปลี่ยนเป็น ``isQuotationNoPreview`` คอมเมนต์เปลี่ยนตาม
+3. ลบ state ``savedCompanyId`` และ setter 3 จุด (ตอนเปิดใบ, หลังบันทึก, ``resetQuotationForm``) ซึ่งผมเพิ่มในรายงาน 14:06:12 และไม่ได้ใช้แล้ว
+- คงไว้: ``QUOTATION_PREFIX_BY_COMPANY_CODE``, ``previewQuotationNumberForCompany``, ข้อความใต้ช่อง และการแสดงในหัว Summary
+- **ไม่ได้แตะ:** backend, ฐานข้อมูล, ``.env``, process ที่รันอยู่, git
+
+**การตรวจสอบที่ทำจริง:**
+- ``diff`` เทียบไฟล์สำรอง: เปลี่ยนเฉพาะ 3 ข้อด้านบน
+- ``npx tsc -p tsconfig.app.json --noEmit``: exit 0
+- ``npx eslint src/App.tsx``: ข้อความเหมือนก่อนแก้ทุกข้อ (1 set-state-in-effect, 2 refs during render, 8 no-explicit-any, 3 warning ของ hook) ไม่มีปัญหาใหม่
+- ``npx vitest run``: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour
+- ไฟล์เป็น CRLF ทุกบรรทัด
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้าจอจริงและยังไม่ได้บันทึกจริงผ่านหน้าเว็บ
+
+**ข้อจำกัดที่ต้องรู้:**
+- frontend แสดงเลขตัวอย่างได้ แต่เลขที่**บันทึกจริง**ต้องให้ backend เขียน ถ้าหน้าเว็บคุยกับเซิร์ฟเวอร์ออนไลน์ที่ยังไม่ได้ deploy การแก้ใน ems-backend (รายงาน 13:54:02) พอกดบันทึก เซิร์ฟเวอร์จะส่งเลขเดิม (QTA) กลับมา ช่องจะยังขึ้นเลขตัวอย่าง QTS พร้อมข้อความใต้ช่อง และ Export PDF จะบันทึกทุกครั้งแต่ได้เลขเดิมจากเซิร์ฟเวอร์
+- backend รุ่นใหม่ (``renumberForCompany``) เทียบตัวย่อของเลขกับรหัสบริษัทอยู่แล้ว จึงแก้เคสใบที่ไม่ตรงกันอยู่แล้วได้ทันทีที่กดบันทึก
+
+## 2026-12-24 14:06:12 (Asia/Bangkok, UTC+7)
+
+### หน้าแก้ไขใบเสนอราคา: เลขที่ใบเปลี่ยนตัวย่อทันทีเมื่อเลือกบริษัท และ Export PDF บันทึกก่อนเมื่อบริษัทเปลี่ยน
+
+**ที่มา:** ผู้ใช้เปลี่ยน API เป็น local แล้วลองใหม่ แจ้งว่ากดบันทึกแล้วเลขยังไม่เปลี่ยน
+
+**สิ่งที่ตรวจพบ (อ่านอย่างเดียว):**
+- ``cirrus_db`` บนเครื่อง (psql read-only) ไม่มีใบไหนถูกบันทึกในวันนี้ (``updated_at`` ล่าสุด 17 ธ.ค. 13:29)
+- ``quotations/frontend/.env`` ถูกแก้เมื่อ 2026-12-24 13:59:55 ให้ ``VITE_EMS_API_URL=http://192.168.1.13:3000`` (192.168.1.13 คือเครื่องนี้ ems-backend ตอบ ``/api/v1/ems/health`` = 200)
+- สรุป: การบันทึกที่ผู้ใช้ลองยังไม่ได้มาถึง backend และฐานข้อมูลบนเครื่อง (น่าจะยังวิ่งไปเซิร์ฟเวอร์ออนไลน์ที่เป็นโค้ดเก่า) หน้าเว็บต้อง reload เต็มหน้า และอาจต้อง login กับ backend บนเครื่องก่อน ยังไม่ได้ยืนยันว่าการบันทึกบนเครื่องเปลี่ยนเลขได้จริง
+- พบเพิ่มในหน้าเว็บ:
+  1. ตอนเลือกบริษัทใหม่ หน้าเว็บเปลี่ยนแค่ ``companyId`` ช่อง Quotation No. ยังแสดงเลขเดิมจนกว่าจะบันทึก
+  2. ``exportPDF`` บันทึกก่อนเฉพาะใบที่ยังไม่มี ``quotationId`` ถ้าเปลี่ยนบริษัทของใบเดิมแล้วกด Export ทันที PDF จะได้เลขตัวย่อเก่า
+
+**ผู้ใช้เลือก:** "เลขเปลี่ยนทันทีตอนเลือกบริษัท" และ "Export PDF บันทึกก่อนเสมอ" (คำอธิบายของตัวเลือก: เมื่อเปลี่ยนบริษัทของใบ Draft แล้วกด Export ให้บันทึกก่อน) ผู้ใช้ตอบว่า "กดบันทึกแล้ว เลขไม่เปลี่ยน"
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว ``quotations/frontend/src/App.tsx``, CRLF; สำรองไฟล์ก่อนแก้ไว้ใน scratchpad):**
+1. ค่าคงที่ ``QUOTATION_PREFIX_BY_COMPANY_CODE`` (CM→QTM, CA→QTA, CS→QTS) และฟังก์ชัน ``previewQuotationNumberForCompany`` (ไม่ export) ใช้กฎเดียวกับ ``renumberForCompany`` ของ backend: เปลี่ยนตัวย่อเฉพาะเลขรูปแบบมาตรฐาน (ตัวย่อที่รู้จัก + ตัวเลข 9 หลักขึ้นไป) และรหัสบริษัทที่รู้จัก ไม่เช่นนั้นคืนเลขเดิม พร้อมคอมเมนต์ 1 บรรทัด
+2. state ใหม่ ``savedCompanyId`` (บริษัทที่บันทึกอยู่) ตั้งค่าใน ``loadQuotationForEdit``, ใน ``saveQuotation`` หลังบันทึกสำเร็จ (``payload.companyId``) และล้างใน ``resetQuotationForm``
+3. ``displayQuotationNo`` (useMemo) และ ``isQuotationNoPreview``: ถ้าบริษัทที่เลือกต่างจาก ``savedCompanyId`` จะแสดงเลขที่เปลี่ยนตัวย่อแล้ว ไม่เช่นนั้นแสดง ``quotationNo`` ตามเดิม
+4. ช่อง Quotation No. ใช้ ``displayQuotationNo`` เมื่อเป็นเลขตัวอย่างจะมีข้อความใต้ช่อง (``field-hint`` เดิม) "New company prefix — applied when you save. The final number may differ if it is already taken." และ ``aria-describedby`` ชี้ไปที่ข้อความนั้น
+5. หัว Summary (ด้านขวา) ใช้ ``displayQuotationNo`` แทน ``quotationNo``
+6. ``exportPDF``: เงื่อนไขบันทึกก่อนเปลี่ยนจาก ``!quotationId`` เป็น ``!quotationId || companyId !== savedCompanyId`` และเพิ่ม ``savedCompanyId`` ใน dependency ของ ``useCallback`` พร้อมคอมเมนต์ 1 บรรทัด
+- **ไม่ได้เปลี่ยน:** payload ที่บันทึก (ยังส่ง ``quotationNo`` เดิม โดย backend เป็นคนตัดสินเลขจริง), ส่วนอื่นของหน้า, backend, ฐานข้อมูล, ``.env``, process ที่รันอยู่, git
+
+**การตรวจสอบที่ทำจริง:**
+- ฟังก์ชัน ``previewQuotationNumberForCompany`` (ดึงโค้ดจริงจากไฟล์ไปรันใน node):
+  - QTA261224002 + CS → QTS261224002; + ``cs`` → QTS261224002; + CA → เลขเดิม
+  - QTM261202002 + CA → QTA261202002; QTS2612231004 + CM → QTM2612231004
+  - QTM2611001 / Q-001 / รหัส XX / ไม่มีรหัส → เลขเดิม
+- ``npx tsc -p tsconfig.app.json --noEmit``: exit 0
+- ``npx eslint src/App.tsx``: ข้อความเหมือนกันทุกข้อทั้งก่อนและหลังแก้ (เทียบด้วยการวางไฟล์สำรองไว้ชั่วคราวใน ``src`` แล้วรัน eslint และลบทันที ตรวจแล้วว่าไม่มีไฟล์ ``zz_`` เหลือ) ไม่มีปัญหาใหม่
+- ``npx vitest run``: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour
+- ``diff`` เทียบไฟล์สำรอง: เปลี่ยนเฉพาะตามรายการด้านบน
+- ไฟล์เป็น CRLF ทุกบรรทัด
+
+**สิ่งที่ยังไม่ได้ตรวจ:**
+- ยังไม่ได้ทดสอบบันทึกจริงผ่านหน้าเว็บกับ backend บนเครื่อง (จะเป็นการเขียนลง ``cirrus_db`` ซึ่งผมไม่ทำเอง) ผู้ใช้ต้อง reload หน้าเว็บ login กับ backend บนเครื่อง เปิดใบ Draft เปลี่ยนบริษัท (ช่องจะขึ้นเลขตัวอย่าง) แล้วกดบันทึก ข้อความ "Quotation saved (…)" ควรเป็นเลขตัวย่อใหม่
+- ยังไม่ได้ดูหน้าจอจริง (กฎห้ามใช้ browser แบบ screenshot)
+
+**ข้อควรรู้:** ตาราง CM/CA/CS→QTM/QTA/QTS มีทั้งใน backend (``quotation-number.util.ts``) และใน ``App.tsx`` ถ้าเพิ่มบริษัทหรือเปลี่ยนตัวย่อต้องแก้ทั้งสองที่
+
+## 2026-12-24 13:59:11 (Asia/Bangkok, UTC+7)
+
+### ตรวจสอบ: ใบ QTA261224002 เปลี่ยนเป็น Cirrus Marine Services แล้วแต่เลขยังเป็น QTA (ไม่มีการแก้โค้ด)
+
+**คำถามจากผู้ใช้:** ใบที่มีอยู่แล้ว เปลี่ยนบริษัทเป็น Cirrus Marine Services แต่เลขที่ใบยังเป็น QTA261224002 ควรเป็น QTS
+
+**สิ่งที่ตรวจ (อ่านอย่างเดียวทั้งหมด):**
+1. **รหัสบริษัท:** schema dump ที่มีข้อมูล (``database/schema_dump_48/49/50(with_data).sql``) ระบุ CIRRUS MARINE SERVICES CO., LTD. = code ``CS`` (barcode letter ``S``) ตาราง ``COMPANY_PREFIX`` ใน backend มี ``CS: 'QTS'`` mapping จึงถูกต้อง
+2. **backend บนเครื่อง:** process nodemon (``npm run start:dev`` ของ ems-backend) รีสตาร์ต ts-node เองเมื่อ 13:52:41 หลังไฟล์ ``quotations.service.ts`` ถูกแก้ครั้งสุดท้ายเมื่อ 13:52:09 โค้ดใหม่จึงทำงานอยู่บนพอร์ต 3000 ของเครื่องนี้ (ดูด้วย ``Get-CimInstance`` / ``Get-NetTCPConnection`` อย่างเดียว ไม่ได้หยุดหรือรีสตาร์ต process ใด)
+3. **ฐานข้อมูลบนเครื่อง ``cirrus_db``** (psql, session ``default_transaction_read_only=on`` ยืนยันค่า ``on`` แล้ว ไม่มีการเขียน):
+   - ใบที่ตัวย่อไม่ตรงกับรหัสบริษัท: **0 แถว**
+   - ใบที่เลขขึ้นต้น ``QT?261224``: **0 แถว** (ไม่มี QTA261224002 ในฐานข้อมูลนี้)
+   - unique index ``idx_sales_quotations_number`` มีอยู่จริง
+4. **frontend:** ``quotations/frontend/.env`` ตั้ง ``VITE_API_MODE=ems`` และ ``VITE_EMS_API_URL=https://api.cirrusgroupworkspace.com`` (บรรทัด ``http://192.168.1.13:3000`` ถูก comment ไว้) หน้าเว็บที่ผู้ใช้ใช้จึงคุยกับ backend และฐานข้อมูลบนเซิร์ฟเวอร์ออนไลน์ ไม่ใช่ ems-backend บนเครื่องนี้
+
+**สรุปต้นเหตุ:** การแก้ใน ems-backend (รายงาน 13:54:02) อยู่บนเครื่องนี้เท่านั้น ยังไม่ได้ deploy ไปที่ ``api.cirrusgroupworkspace.com`` ใบ QTA261224002 อยู่บนเซิร์ฟเวอร์นั้น จึงยังเป็นตรรกะเดิม (ไม่เปลี่ยนเลข)
+
+**สิ่งที่ไม่ได้ทำ:** ไม่ได้ deploy, ไม่ได้แก้ ``.env``, ไม่ได้แก้โค้ด, ไม่ได้เขียนฐานข้อมูลใด, ไม่ได้แตะ git หรือ process ที่รันอยู่ ผู้ใช้ต้องเป็นคนตัดสินใจเรื่อง deploy
+
+**ทางเลือกที่แจ้งผู้ใช้:**
+- deploy ems-backend ตัวที่แก้แล้วขึ้นเซิร์ฟเวอร์ แล้วกดบันทึกใบ QTA261224002 อีกครั้ง เลขจะเปลี่ยนเป็น QTS261224002 (หรือลำดับถัดไปถ้าชน)
+- หรือทดสอบกับ backend บนเครื่องก่อน โดยชี้ ``VITE_EMS_API_URL`` ไปที่ backend บนเครื่อง (ผู้ใช้ต้องทำเองและรีสตาร์ต vite เอง)
+- ใบที่บันทึกบนเซิร์ฟเวอร์ไปแล้วก่อน deploy จะเปลี่ยนเลขเมื่อถูกบันทึกอีกครั้งเท่านั้น ถ้าต้องการแก้ทีเดียวทั้งหมด ต้องใช้ SQL บนฐานข้อมูลเซิร์ฟเวอร์ ซึ่งผมจะไม่รันเอง
+
+## 2026-12-24 13:54:20 (Asia/Bangkok, UTC+7)
+
+### แก้ไขข้อความในรายงานก่อนหน้า (13:54:02)
+
+- ในรายงานหัวข้อ "เลขที่ใบเสนอราคาไม่เปลี่ยนตัวย่อเมื่อแก้ไขบริษัท" ข้อ 2 บรรทัด UPDATE ที่เขียนว่า "ตรงกับ `$1`–``" ที่ถูกต้องคือ **"ตรงกับ `$1`–`$24`"** (param 24 ตัว ตรงกับ placeholder `$1` ถึง `$24`)
+- สาเหตุ: script PowerShell ที่ใช้เขียนรายงานตีความ `$24` เป็นตัวแปรที่ว่าง ข้อความจึงหายไป
+- เนื้อหาและการเปลี่ยนแปลงโค้ดไม่ได้รับผลกระทบ รายงานเดิมไม่ได้แก้ไข (บันทึกแก้ไขนี้แทรกไว้ด้านบนตามกฎ)
+
+## 2026-12-24 13:54:02 (Asia/Bangkok, UTC+7)
+
+### เลขที่ใบเสนอราคาไม่เปลี่ยนตัวย่อเมื่อแก้ไขบริษัท (แก้ที่ ems-backend)
+
+**คำสั่ง:** ตอนแก้ไขบริษัทของใบเสนอราคา เลขที่ใบไม่อัปเดตให้ใช้ตัวย่อของบริษัทปัจจุบัน ให้ตรวจและแก้
+
+**ต้นเหตุ (จากการอ่านโค้ด):**
+- เลขที่ใบสร้างครั้งเดียวตอนสร้างใบ (`generateQuotationNumber` ใน `ems-backend/apps/ems-api/src/modules/sales/quotations/quotation-number.util.ts`) รูปแบบคือ ตัวย่อบริษัท (CM→QTM, CA→QTA, CS→QTS) + yyMMdd ของวันที่ออกใบ + ลำดับ 3 หลัก
+- `replace()` (PUT ตอนบันทึกการแก้ไข) ใน `quotations.service.ts` อัปเดต `company_id` แต่ไม่แตะ `number` และส่งเลขเดิมกลับ
+- frontend (`App.tsx` `saveQuotation` → `setQuotationNo(data.number)`) แสดงตามเลขที่ backend ส่งกลับอยู่แล้ว จึงแก้ที่ backend อย่างเดียว ไม่ต้องแก้ frontend
+- `replace()` แก้ได้เฉพาะใบ Draft (ใบสถานะอื่นถูกปฏิเสธก่อนถึงจุดนี้) การเปลี่ยนเลขจึงเกิดกับ Draft เท่านั้น
+- schema dump (`database/cirrus_db_schema.sql`) มี `CREATE UNIQUE INDEX idx_sales_quotations_number` จึงต้องกันเลขชน
+
+**สิ่งที่ผู้ใช้เลือก (ผ่านคำถาม):**
+1. เปลี่ยนแค่ตัวย่อ คงวันที่และลำดับในเลข
+2. ไม่ออกเลขใหม่เมื่อแก้วันที่ออกใบ เปลี่ยนเฉพาะตอนเปลี่ยนบริษัท
+3. ถ้าเลขชนกับใบอื่น ใช้ลำดับถัดไปที่ว่างของตัวย่อใหม่ในวันที่เดิมของเลข
+4. ถ้าเลขเดิมไม่ใช่รูปแบบมาตรฐาน คงเลขเดิม
+
+**การเปลี่ยนแปลงทั้งหมด (backend 2 ไฟล์; สำรองไฟล์ก่อนแก้ไว้ใน scratchpad):**
+1. `quotation-number.util.ts` (LF เหมือนเดิม): เพิ่มฟังก์ชัน `renumberForCompany(queryRunner, currentNumber, companyCode, quotationId)` ต่อท้ายไฟล์ พร้อมคอมเมนต์ 2 บรรทัด `generateQuotationNumber` เดิมไม่แตะ ลำดับการทำงาน:
+   - คงเลขเดิม (ไม่ query เลย) เมื่อ: เลขไม่ได้ขึ้นต้นด้วย QTM/QTA/QTS, หรือส่วนหลังตัวย่อไม่ใช่ตัวเลข 9 หลักขึ้นไป, หรือรหัสบริษัทใหม่ไม่มีในตารางตัวย่อ / ว่าง, หรือตัวย่อใหม่เหมือนตัวย่อเดิม
+   - ไม่เข้ากรณีข้างบน: ล็อก `pg_advisory_xact_lock(hashtext('quotation_number'))` (ล็อกเดียวกับตัวสร้างเลข) แล้วลองใช้ `ตัวย่อใหม่ + ส่วนเดิม` ถ้ามีใบอื่น (`id <> ใบนี้`) ใช้เลขนั้นแล้ว จะหาเลขมากสุดที่ขึ้นต้นด้วย `ตัวย่อใหม่ + yyMMdd เดิม` แล้วบวก 1 (เติม 0 ให้ครบ 3 หลัก แบบเดียวกับตัวสร้างเลข)
+2. `quotations.service.ts` (CRLF เหมือนเดิม) ใน `replace()`:
+   - import เพิ่ม `renumberForCompany`
+   - query บริษัทดึง `code` เพิ่ม (type เพิ่ม `code?: string | null`)
+   - หลัง `assertQuotationHasPartOrLabour` (ผ่านการเช็ก Draft / สิทธิ์ / vessel-project แล้ว) เรียก `renumberForCompany` ได้ `newNumber` พร้อมคอมเมนต์ 1 บรรทัด
+   - `UPDATE sales.quotations SET` เพิ่ม `number = $24` และ param ตัวที่ 24 = `newNumber` (ตรวจแล้ว: param 24 ตัว ตรงกับ `$1`–``)
+   - ค่าที่ส่งกลับเปลี่ยนจาก `{ id, number, status }` เป็น `{ id, number: newNumber, status }`
+- **ไม่ได้แตะ:** `create()`, การสร้าง Revision, `generateQuotationNumber`, frontend, ฐานข้อมูลจริง (ไม่มี migration ไม่มีการเชื่อมต่อฐานข้อมูล), backend ที่รันอยู่, git
+
+**การตรวจสอบที่ทำจริง:**
+- ค่าตั้งต้นก่อนแก้: `quotations.service.spec.ts` ผ่าน 63/63 (รันด้วย `node --test -r ts-node/register -r tsconfig-paths/register` และต้องตั้ง `TS_NODE_TRANSPILE_ONLY=1`, `TS_NODE_COMPILER_OPTIONS={"rootDir":"."}` เพราะ ts-node ฟ้อง TS5011 ไม่ได้แก้ไฟล์ config)
+- test ชั่วคราว `zz-scratch-renumber.spec.ts` (ลบแล้ว ตรวจแล้วว่าไม่มีไฟล์ `zz-` เหลือ) ผ่าน 6/6:
+  - CA→CM ไม่ชน: QTA261223001 → QTM261223001 และมีการล็อก
+  - ชน (มี QTM261223001, QTM261223002, QTM261224009): ได้ QTM261223003
+  - บริษัทเดิม: เลขเดิม ไม่มี query
+  - เลขไม่มาตรฐาน (QTM2611001, Q-2026-001) และรหัสบริษัทไม่รู้จัก / ว่าง: เลขเดิม ไม่มี query
+  - รหัสตัวเล็ก `cm` และลำดับ 4 หลัก: QTS2612231004 → QTM2612231004
+  - `replace()` ผ่าน fake queryRunner (Draft, เปลี่ยนเป็น CM): UPDATE ได้ param ตัวที่ 24 = QTM261223001 และค่าที่ส่งกลับ `number` = QTM261223001
+- หลังแก้: spec ของโมดูล quotations ทั้งหมด (4 ไฟล์) ผ่าน 73/73
+- `npx tsc -p tsconfig.json --noEmit` (root ของ ems-backend ครอบคลุมไฟล์ใน `sales/quotations`): 0 error (`-p apps/ems-api/tsconfig.app.json` ใช้ไม่ได้เพราะ TS5090 ของ config เดิม ไม่เกี่ยวกับการแก้นี้)
+- `diff` เทียบไฟล์สำรอง: เปลี่ยนเฉพาะตามรายการด้านบน
+
+**สิ่งที่ยังไม่ได้ตรวจ:**
+- ยังไม่ได้ทดสอบกับฐานข้อมูลจริงหรือ scratch DB (ไม่ได้สร้าง scratch DB) และยังไม่ได้ลองบันทึกจริงผ่านหน้าเว็บ ไม่ได้ยืนยันว่า unique index ยังอยู่ในฐานข้อมูลจริง (ดูจาก schema dump เท่านั้น)
+- backend ที่รันอยู่ต้องโหลดโค้ดใหม่ ถ้ารันด้วย `npm run start:dev` (nodemon) จะโหลดเอง ถ้าไม่ใช่ ผู้ใช้ต้องรีสตาร์ตเอง (ผมไม่ได้แตะ process ใดๆ)
+
+**ผลข้างเคียงที่ควรรู้:**
+- PDF ของใบ Draft ที่เคย Export ไปก่อนเปลี่ยนบริษัทจะมีเลขเก่า หลังบันทึกเลขในระบบจะเป็นเลขใหม่
+- ใบที่เปลี่ยนตัวย่อแล้วชน จะได้ลำดับถัดไปของวันที่ในเลข ไม่ใช่วันที่ออกใบปัจจุบัน (ตามที่ผู้ใช้เลือกให้คงวันที่ในเลข)
+
+## 2026-12-24 13:46:39 (Asia/Bangkok, UTC+7)
+
+### External Source: จัด layout ส่วน Summary ใหม่ (impeccable layout)
+
+**คำสั่ง:** ผู้ใช้ส่งภาพส่วน Summary ของฟอร์ม Add External Source ขอให้จัด layout ใหม่ (ต่อจากรอบจัด grid ส่วน Source ด้วย skill `impeccable` คำสั่ง `layout`)
+
+**การประเมิน layout เดิม:**
+1. ยอดรวม (`groupTotal` = Parts + Customer shipping + Import tax ตรวจจากโค้ดบรรทัด 631-634) อยู่มุมขวาบน ห่างจากตัวเลขที่ประกอบกันเป็นยอดนั้น
+2. ตัวเลขทั้ง 3 เป็นการ์ดแยกกัน อ่านไม่ออกว่าบวกกัน
+3. กล่อง Shipping Breakdown กว้างเต็มส่วน ป้ายอยู่ซ้ายสุด ค่าอยู่ขวาสุด ห่างกันมาก
+4. Customer shipping แสดงสองที่
+5. ส่วนรายละเอียดเป็นกล่องสีฟ้าที่เด่นกว่ายอดหลัก
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว `src/components/ExternalPartForm.tsx`, CRLF; สำรองไฟล์ก่อนแก้ไว้ใน scratchpad):**
+1. **หัวส่วน:** เหลือ "Summary" และ "Amounts that go on the quotation" ตัวเลขยอดรวมย้ายลงไปในรายการ (ข้อ 3)
+2. **เนื้อหา:** grid `repeat(auto-fit, minmax(340px, 1fr))` gap 16px (จอแคบจะเรียงเป็นคอลัมน์เดียวเอง) padding บนของเนื้อหาจาก 20px เป็น 16px มีคอมเมนต์ 1 บรรทัด
+3. **กล่องซ้าย "Quotation amounts" (หัวกล่องใหม่) พื้นขาว:** Parts, Customer shipping, Import tax (ค่าและการจัดรูปแบบเดิม) เส้นคั่น แล้วตามด้วย "Total" (ป้ายใหม่) = `groupTotal` ตัวใหญ่ 24px หนา 700 สีแบรนด์ #0369A1 เป็นจุดเด่นเดียวของส่วนนี้ การ์ด 3 ใบเดิมถูกแทนด้วยรายการนี้
+4. **กล่องขวา "Shipping Breakdown":** จากพื้นฟ้า (#F0F9FF, กรอบ #BAE6FD) เป็นพื้นเทาอ่อน #F8FAFC กรอบ #E2E8F0 หัวกล่องสีเข้มแทนสีฟ้า ป้ายสีเทา ค่าสี #334155 ไม่ใช้ `<strong>` สำหรับค่า (เดิมน้ำหนัก 400 อยู่แล้ว) แถว "Customer Shipping Total" เป็นสีเข้มหนา 600 แทนสีฟ้า
+   - **เรียงแถวใหม่ตามลำดับการคำนวณ:** Shipping Cost (สกุลเงิน), **Exchange Rate** (เดิมอยู่แถวที่ 3), Shipping Cost (THB), Shipping VAT, Trans Fee, Rounding Adjustment ค่าและสูตรทุกแถวเหมือนเดิม
+5. ข้อความน้ำหนักกล่อง (เมื่อมี stock) อยู่ใต้ 2 กล่องเหมือนเดิม ไม่ได้แก้
+- **ไม่ได้เปลี่ยน:** การคำนวณ, ตัวแปร, ค่าทุกตัว, `key` ของแถว (ผมเผลอเปลี่ยนเป็น `label-index` ในร่างแรก แล้วคืนเป็น `key={label}` ก่อนนำไปใส่ในไฟล์), ส่วนอื่นของฟอร์ม, ไฟล์อื่น, backend, database, dev server, git
+
+**การตรวจสอบที่ทำจริง:**
+- `diff` เทียบไฟล์สำรอง: ทุกจุดที่เปลี่ยนอยู่ในบรรทัด 2219-2373 บรรทัดที่หายไปมีแต่ style และตัวห่อ (การ์ด 3 ใบ, สีฟ้า, `<strong>`) ไม่มีนิพจน์ค่าใดหายไป
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0
+- `npx eslint`: 4 error เดิม (บรรทัด 475, 546, 559, 568) ไม่ใช่ส่วนที่แก้
+- `npx vitest run`: ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour
+- `impeccable detect --scope layout`: ไม่พบปัญหา (`[]`)
+- ไฟล์เป็น CRLF ทุกบรรทัด
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้าจอจริง (กฎห้ามใช้ browser แบบ screenshot) ต้องให้ผู้ใช้ตรวจหน้าตา 2 กล่อง จอแคบ และตัวเลขยาว
+
+**ปัญหาที่พบนอกคำสั่ง (รายงานเท่านั้น ไม่ได้แก้):**
+- เมื่อสกุลเงินเป็น THB แถวแรกของ Shipping Breakdown คือ "Shipping Cost (THB)" ค่า "THB 0.00" ซ้ำกับแถว "Shipping Cost (THB)" ค่า "฿ 0.00" (เห็นในภาพของผู้ใช้) และทั้ง 2 แถวใช้ `key={label}` เดียวกัน React จึงเตือนเรื่อง key ซ้ำ
+
 ## 2026-12-24 10:28:16 (Asia/Bangkok, UTC+7)
 
 ### External Source: จัด grid ส่วน Source ใหม่ (impeccable layout)

@@ -421,24 +421,29 @@ describe('generateQuotationPDF footer pagination', () => {
     const pdf = pdfSpy()
 
     const preparedBy = pdf.calls.find((call) => call.text === 'Prepared by')!
+    const checkedBy = pdf.calls.find((call) => call.text === 'Checked by')!
     const approvedBy = pdf.calls.find((call) => call.text === 'Approved by')!
     const customerAcceptance = pdf.calls.find((call) => call.text === 'Customer Acceptance')!
     const dateLines = pdf.calls.filter((call) => call.text.startsWith('Date: '))
     const bankBox = pdf.rects.find((rect) => rect.y === 229 && rect.x! > 10)!
     const bankBoxBottom = bankBox.y + bankBox.height
 
+    // Four equal blocks: Prepared by | Checked by | Approved by | Customer Acceptance
     const W = 190
     expect(preparedBy.x).toBeCloseTo(10) // left edge + 0
-    expect(approvedBy.x).toBeCloseTo(10 + W / 3) // left edge + W/3
-    expect(customerAcceptance.x).toBeCloseTo(10 + (2 * W) / 3) // left edge + 2W/3
+    expect(checkedBy.x).toBeCloseTo(10 + W / 4) // left edge + W/4
+    expect(approvedBy.x).toBeCloseTo(10 + W / 2) // left edge + 2W/4
+    expect(customerAcceptance.x).toBeCloseTo(10 + (3 * W) / 4) // left edge + 3W/4
 
-    // All three titles share the same y; all three Date lines share the
+    // All four titles share the same y; all four Date lines share the
     // same y (the row's own last line).
+    expect(checkedBy.y).toBe(preparedBy.y)
     expect(approvedBy.y).toBe(preparedBy.y)
     expect(customerAcceptance.y).toBe(preparedBy.y)
-    expect(dateLines).toHaveLength(3)
+    expect(dateLines).toHaveLength(4)
     expect(dateLines[0].y).toBe(dateLines[1].y)
     expect(dateLines[1].y).toBe(dateLines[2].y)
+    expect(dateLines[2].y).toBe(dateLines[3].y)
 
     // The left column (44.75 mm of its own content, starting at
     // FOOTER_TOP=229 -> bottom 273.75) is taller than the Bank Information

@@ -2217,148 +2217,160 @@ export default function ExternalPartForm({
 
             {parts.length > 0 && (
               <div style={cardStyle}>
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '8px 16px',
-                    padding: '20px 24px 0',
-                  }}
-                >
-                  <div>
-                    <div style={sectionHeadingStyle}>Summary</div>
-                    <div style={sectionSubtextStyle}>Amounts that go on the quotation</div>
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '24px',
-                      lineHeight: '32px',
-                      fontWeight: 600,
-                      color: '#0369A1',
-                      fontVariantNumeric: 'tabular-nums',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    ฿ {groupTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
+                <div style={{ padding: '20px 24px 0' }}>
+                  <div style={sectionHeadingStyle}>Summary</div>
+                  <div style={sectionSubtextStyle}>Amounts that go on the quotation</div>
                 </div>
 
-                <div style={{ padding: '20px 24px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ padding: '16px 24px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {/* Quotation amounts (sums to the total) beside the shipping calculation that feeds one of them */}
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                    gap: '12px',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                    gap: '16px',
+                    alignItems: 'start',
                   }}
                 >
-                  {[
-                    ['Parts', partsSubtotal],
-                    ['Customer shipping', onQuotationShipping],
-                    ['Import tax', calculatedImportTax],
-                  ].map(([label, amount]) => (
-                    <div
-                      key={String(label)}
-                      style={{
-                        padding: '12px 16px',
-                        borderRadius: '10px',
-                        background: '#F8FAFC',
-                        border: '1px solid #E2E8F0',
-                      }}
-                    >
-                      <div style={{ fontSize: '12px', lineHeight: '16px', color: '#475569', marginBottom: '4px' }}>
-                        {label}
-                      </div>
+                  <div
+                    style={{
+                      padding: '16px 20px',
+                      borderRadius: '10px',
+                      border: '1px solid #E2E8F0',
+                      background: '#FFFFFF',
+                      fontSize: '14px',
+                      lineHeight: '20px',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    <div style={{ fontSize: '13px', lineHeight: '18px', fontWeight: 600, color: '#0F172A', marginBottom: '6px' }}>
+                      Quotation amounts
+                    </div>
+
+                    {[
+                      ['Parts', partsSubtotal],
+                      ['Customer shipping', onQuotationShipping],
+                      ['Import tax', calculatedImportTax],
+                    ].map(([label, amount]) => (
                       <div
+                        key={String(label)}
                         style={{
-                          fontSize: '18px',
-                          lineHeight: '24px',
-                          fontWeight: 600,
-                          color: '#0F172A',
-                          fontVariantNumeric: 'tabular-nums',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'baseline',
+                          gap: '12px',
+                          padding: '7px 0',
                         }}
                       >
-                        ฿ {Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <span style={{ color: '#475569' }}>{label}</span>
+                        <span style={{ color: '#0F172A', fontWeight: 500 }}>
+                          ฿ {Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
 
-                {/* Shipping calculation details */}
-                <div
-                  style={{
-                    padding: '16px 20px',
-                    borderRadius: '10px',
-                    border: '1px solid #BAE6FD',
-                    background: '#F0F9FF',
-                    fontSize: '13px',
-                    lineHeight: '20px',
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  <div style={{ fontSize: '14px', lineHeight: '20px', fontWeight: 600, color: '#0369A1', marginBottom: '8px' }}>
-                    Shipping Breakdown
-                  </div>
-
-                  {[
-                    [
-                      `Shipping Cost (${currency})`,
-                      `${currency} ${Number(shippingCostFc).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    ],
-                    [
-                      'Shipping Cost (THB)',
-                      `฿ ${Number(shippingBreakdown.shippingThb).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    ],
-                    [
-                      `Exchange Rate`,
-                      currency === 'THB' ? '1.0000' : Number(exchangeRate ?? 0).toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
-                    ],
-                    [
-                      `Shipping VAT (${(VAT_RATE * 100).toFixed(0)}%)`,
-                      `฿ ${(shippingBreakdown.shippingThb * VAT_RATE).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    ],
-                    [
-                      'Trans Fee',
-                      `฿ ${Number(shippingBreakdown.transferFeeApplied ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    ],
-                    [
-                      'Rounding Adjustment',
-                      `฿ ${Number(shippingRoundingAdjustment).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    ],
-                  ].map(([label, value]) => (
                     <div
-                      key={label}
                       style={{
                         display: 'flex',
                         justifyContent: 'space-between',
-                        alignItems: 'center',
+                        alignItems: 'baseline',
                         gap: '12px',
-                        padding: '6px 0',
+                        marginTop: '8px',
+                        paddingTop: '14px',
+                        borderTop: '1px solid #CBD5E1',
                       }}
                     >
-                      <span style={{ color: '#475569' }}>{label}</span>
-                      <strong style={{ color: '#0F172A', fontWeight: 400, fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>
-                        {value}
-                      </strong>
+                      <span style={{ color: '#0F172A', fontWeight: 600 }}>Total</span>
+                      <span
+                        style={{
+                          fontSize: '24px',
+                          lineHeight: '32px',
+                          fontWeight: 700,
+                          color: '#0369A1',
+                          letterSpacing: '-0.01em',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        ฿ {groupTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
                     </div>
-                  ))}
+                  </div>
 
+                  {/* Shipping calculation details */}
                   <div
                     style={{
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      marginTop: '8px',
-                      paddingTop: '12px',
-                      borderTop: '1px solid #BAE6FD',
+                      padding: '16px 20px',
+                      borderRadius: '10px',
+                      border: '1px solid #E2E8F0',
+                      background: '#F8FAFC',
+                      fontSize: '13px',
+                      lineHeight: '20px',
+                      fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    <strong style={{ color: '#0369A1', fontWeight: 600 }}>Customer Shipping Total</strong>
-                    <strong style={{ color: '#0369A1', fontSize: '16px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                      ฿ {Number(onQuotationShipping).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </strong>
+                    <div style={{ fontSize: '13px', lineHeight: '18px', fontWeight: 600, color: '#0F172A', marginBottom: '6px' }}>
+                      Shipping Breakdown
+                    </div>
+
+                    {[
+                      [
+                        `Shipping Cost (${currency})`,
+                        `${currency} ${Number(shippingCostFc).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                      ],
+                      [
+                        `Exchange Rate`,
+                        currency === 'THB' ? '1.0000' : Number(exchangeRate ?? 0).toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
+                      ],
+                      [
+                        'Shipping Cost (THB)',
+                        `฿ ${Number(shippingBreakdown.shippingThb).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                      ],
+                      [
+                        `Shipping VAT (${(VAT_RATE * 100).toFixed(0)}%)`,
+                        `฿ ${(shippingBreakdown.shippingThb * VAT_RATE).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                      ],
+                      [
+                        'Trans Fee',
+                        `฿ ${Number(shippingBreakdown.transferFeeApplied ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                      ],
+                      [
+                        'Rounding Adjustment',
+                        `฿ ${Number(shippingRoundingAdjustment).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                      ],
+                    ].map(([label, value]) => (
+                      <div
+                        key={label}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '12px',
+                          padding: '5px 0',
+                        }}
+                      >
+                        <span style={{ color: '#64748B' }}>{label}</span>
+                        <span style={{ color: '#334155', textAlign: 'right' }}>
+                          {value}
+                        </span>
+                      </div>
+                    ))}
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        marginTop: '8px',
+                        paddingTop: '12px',
+                        borderTop: '1px solid #E2E8F0',
+                      }}
+                    >
+                      <span style={{ color: '#0F172A', fontWeight: 600 }}>Customer Shipping Total</span>
+                      <span style={{ color: '#0F172A', fontSize: '15px', fontWeight: 600 }}>
+                        ฿ {Number(onQuotationShipping).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
                   </div>
                 </div>
 

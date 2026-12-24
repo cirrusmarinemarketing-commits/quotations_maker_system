@@ -562,6 +562,8 @@ export type CostProfitLine = {
   // reference rows"): per-item import tax ('part' lines only; null for
   // 'stock' lines and every other kind, or when the lot has no import tax).
   importTaxAmount: number | null
+  // Rate behind importTaxAmount; null when unknown (older backend or non-part lines)
+  importTaxPercent?: number | null
   // claude_prompt.txt ("Cost & Profit report: export one quotation as
   // PDF"): per-unit THB cost ("Cost price THB Per Unit" PDF column),
   // 'part'/'stock' lines only, null otherwise.
