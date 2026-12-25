@@ -9,6 +9,8 @@ import {
   validateExternalGroup,
   lotShipping,
   VAT_RATE,
+  SHIPPING_METHOD_OPTIONS,
+  type ShippingMethod,
   type SourceType,
   type ExternalPart,
   type ExternalGroup,
@@ -401,6 +403,7 @@ export default function ExternalPartForm({
   const [estimatedDeliveryValue, setEstimatedDeliveryValue] = useState(0)
   const [estimatedDeliveryMaxValue, setEstimatedDeliveryMaxValue] = useState(0)
   const [estimatedDeliveryUnit, setEstimatedDeliveryUnit] = useState<DeliveryUnit>('weeks')
+  const [shippingMethod, setShippingMethod] = useState<ShippingMethod | ''>('')
   const [warranty, setWarranty] = useState(DEFAULT_WARRANTY.import)
   const [installationIncluded, setInstallationIncluded] = useState(false)
   const [units, setUnits] = useState<Unit[]>([])
@@ -515,6 +518,7 @@ export default function ExternalPartForm({
       setEstimatedDeliveryValue(deliveryMatch ? Number(deliveryMatch[1]) : 0)
       setEstimatedDeliveryMaxValue(deliveryMatch?.[2] ? Number(deliveryMatch[2]) : 0)
       setEstimatedDeliveryUnit(deliveryMatch ? (deliveryMatch[3].toLowerCase() as DeliveryUnit): 'weeks')
+      setShippingMethod(initialGroup.shippingMethod ?? '')
       setWarranty(initialGroup.warranty)
       setInstallationIncluded(initialGroup.installationIncluded)
       setContainsStockItems(initialGroup.containsStockItems)
@@ -536,6 +540,7 @@ export default function ExternalPartForm({
       setEstimatedDeliveryValue(0)
       setEstimatedDeliveryMaxValue(0)
       setEstimatedDeliveryUnit('weeks')
+      setShippingMethod('')
       setWarranty(DEFAULT_WARRANTY.import)
       setInstallationIncluded(false)
       setContainsStockItems(false)
@@ -872,6 +877,7 @@ export default function ExternalPartForm({
     setEstimatedDeliveryValue(0)
     setEstimatedDeliveryMaxValue(0)
     setEstimatedDeliveryUnit('weeks')
+    setShippingMethod('')
     setWarranty(DEFAULT_WARRANTY.import)
     setInstallationIncluded(false)
     setContainsStockItems(false)
@@ -981,6 +987,7 @@ export default function ExternalPartForm({
       shippingCost: roundDecimal(shippingCost, 6),
       importTax: roundDecimal(calculatedImportTax, 6),
       estimatedDelivery,
+      shippingMethod: shippingMethod || null,
       warranty,
       installationIncluded,
       containsStockItems,
@@ -1530,7 +1537,24 @@ export default function ExternalPartForm({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '16px', alignItems: 'start', marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #F1F5F9' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '16px', alignItems: 'start', marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #F1F5F9' }}>
+                  {/* Optional; shown on the quotation PDF as "Estimated Shipping Cost (Air Freight)" */}
+                  <div style={fieldStyle}>
+                    <label htmlFor="external-shipping-method" style={labelStyle}>Shipping Method</label>
+                    <select
+                      id="external-shipping-method"
+                      value={shippingMethod}
+                      onChange={(e) => setShippingMethod(e.target.value as ShippingMethod | '')}
+                      style={{ ...selectStyle, color: shippingMethod ? '#0F172A' : '#64748B' }}
+                    >
+                      <option value="">— Not specified —</option>
+                      {SHIPPING_METHOD_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div style={fieldStyle}>
                     <label style={labelStyle}>Shipping Cost Before VAT ({currency})</label>
                     <input

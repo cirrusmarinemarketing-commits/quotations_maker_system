@@ -123,6 +123,7 @@ export function buildSavedQuotationPdfData(
     importTaxPercent: group.import_tax_percent != null ? Number(group.import_tax_percent) : null,
     transferFee: group.transfer_fee != null ? Number(group.transfer_fee) : null,
     estimatedDelivery: group.estimated_delivery || '',
+    shippingMethod: group.shipping_method || null,
     warranty: group.warranty || '',
     installationIncluded: Boolean(group.installation_included),
     containsStockItems: Boolean(group.contains_stock_items),

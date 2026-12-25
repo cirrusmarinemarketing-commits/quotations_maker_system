@@ -3,6 +3,7 @@ import {
 	customerShippingForQuotation,
 	shouldShowShippingLine,
 	importTaxForQuotation,
+	shippingMethodLabel,
 	type ExternalGroup,
 	type QuotationPart,
 	type ShippingRule,
@@ -56,8 +57,13 @@ function normalizeKey(value: string): string {
 type AggregatedBrand = {
 	brand: string
 	parts: Map<string, QuotationPart>
-	shipping: number
+	// Shipping summed per shipping method ('' = not specified), in first-seen order
+	shipping: Map<string, number>
 	importTax: number
+}
+
+function addShipping(byMethod: Map<string, number>, method: string, amount: number) {
+	byMethod.set(method, (byMethod.get(method) ?? 0) + amount)
 }
 
 function addPartToMap(
@@ -101,7 +107,7 @@ export function buildQuotationRows<TStockItem extends QuotationStockItem>(
 	}
 
 	const noBrandParts = new Map<string, QuotationPart>()
-	let noBrandShipping = 0
+	const noBrandShipping = new Map<string, number>()
 	let noBrandImportTax = 0
 
 	const brandedGroups = new Map<string, AggregatedBrand>()
@@ -126,7 +132,7 @@ export function buildQuotationRows<TStockItem extends QuotationStockItem>(
 			}
 
 			if (shouldShowShippingLine(group)) {
-				noBrandShipping += customerShippingForQuotation(group, shippingRule)
+				addShipping(noBrandShipping, group.shippingMethod ?? '', customerShippingForQuotation(group, shippingRule))
 			}
 
 			noBrandImportTax += importTaxForQuotation(group)
@@ -139,7 +145,7 @@ export function buildQuotationRows<TStockItem extends QuotationStockItem>(
 			brandData = {
 				brand,
 				parts: new Map(),
-				shipping: 0,
+				shipping: new Map(),
 				importTax: 0,
 			}
 
@@ -151,7 +157,7 @@ export function buildQuotationRows<TStockItem extends QuotationStockItem>(
 		}
 
 		if (shouldShowShippingLine(group)) {
-			brandData.shipping += customerShippingForQuotation(group, shippingRule)
+			addShipping(brandData.shipping, group.shippingMethod ?? '', customerShippingForQuotation(group, shippingRule))
 		}
 
 		brandData.importTax += importTaxForQuotation(group)
@@ -165,11 +171,14 @@ export function buildQuotationRows<TStockItem extends QuotationStockItem>(
 		})
 	}
 
-	if (noBrandShipping > 0) {
+	// "Estimated Shipping Cost (Air Freight)"; no parentheses when the method is not specified
+	for (const [method, amount] of noBrandShipping) {
+		if (amount <= 0) continue
+		const methodLabel = shippingMethodLabel(method)
 		pdfRows.push({
 			kind: 'external-shipping',
-			label: 'Estimated Shipping Cost',
-			amount: roundMoney(noBrandShipping),
+			label: methodLabel ? `Estimated Shipping Cost (${methodLabel})` : 'Estimated Shipping Cost',
+			amount: roundMoney(amount),
 			brand: '',
 		})
 	}
@@ -191,11 +200,14 @@ export function buildQuotationRows<TStockItem extends QuotationStockItem>(
 			})
 		}
 
-		if (brandData.shipping > 0) {
+		// "Estimated Shipping Cost (From Webasto, Air Freight)"; just "(From Webasto)" when not specified
+		for (const [method, amount] of brandData.shipping) {
+			if (amount <= 0) continue
+			const methodLabel = shippingMethodLabel(method)
 			pdfRows.push({
 				kind: 'external-shipping',
-				label: `Estimated Shipping Cost (From ${brandData.brand})`,
-				amount: roundMoney(brandData.shipping),
+				label: `Estimated Shipping Cost (From ${brandData.brand}${methodLabel ? `, ${methodLabel}` : ''})`,
+				amount: roundMoney(amount),
 				brand: brandData.brand,
 			})
 		}

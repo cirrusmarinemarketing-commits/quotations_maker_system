@@ -1,3 +1,75 @@
+## 2026-12-25 11:35:03 (Asia/Bangkok, UTC+7)
+
+### External Source: เพิ่ม dropdown "Shipping Method" และแสดงใน Quotation PDF
+
+**คำสั่ง:** ในส่วน Source เพิ่ม dropdown วิธีการจัดส่ง (เครื่องบิน เรือ รถไฟ ฯลฯ) ปล่อยว่างได้ ใน PDF ถ้าเลือกจะแสดง "Estimated Shipping Cost (…วิธีส่ง…)" ถ้าไม่เลือกไม่มีวงเล็บ
+
+**ผู้ใช้เลือก (ผ่านคำถาม):**
+- ตัวเลือก 5 ตัว: Air Freight, Sea Freight, Rail Freight, Road Freight, Courier (Express) และปล่อยว่างได้
+- กลุ่มที่มี Brand: "(From Webasto, Air Freight)"
+- กลุ่มที่ถูกรวมแถวแต่วิธีส่งต่างกัน: แยกแถว
+- แสดงเฉพาะ Quotation PDF (ไม่แตะ Cost & Profit)
+
+**ข้อเท็จจริงก่อนแก้:**
+- ค่านี้ต้องบันทึกลงฐานข้อมูล ตาราง ``sales.quotation_external_groups`` ยังไม่มีคอลัมน์ จึงต้องแก้ทั้ง DB, backend และ frontend
+- ``quotationRows.ts`` รวมแถวค่าขนส่งตาม Brand (ไม่มี Brand รวมเป็น "Estimated Shipping Cost" มี Brand เป็น "Estimated Shipping Cost (From X)")
+
+**การเปลี่ยนแปลงทั้งหมด (สำรองไฟล์ทุกไฟล์ก่อนแก้ไว้ใน scratchpad ของ session นี้):**
+
+*ฐานข้อมูล (ไฟล์ migration ยังไม่ได้รันกับฐานข้อมูลจริง)*
+1. ไฟล์ใหม่ ``ems-backend/apps/ems-api/src/database/migrations/1796219000000-QuotationGroupShippingMethod.ts`` (LF):
+   - ``up``: ``ALTER TABLE sales.quotation_external_groups ADD COLUMN shipping_method text`` และ CHECK ``chk_quotation_external_groups_shipping_method`` (NULL หรือ ``air``/``sea``/``rail``/``road``/``courier``)
+   - ``down``: ลบ constraint และคอลัมน์
+
+*Backend (ems-backend)*
+2. ``modules/sales/quotations/dto/create-quotation.dto.ts``: ``ExternalGroupPayloadDto`` เพิ่ม ``shippingMethod?: string | null`` (``@IsOptional()`` + ``@IsIn(['air','sea','rail','road','courier',''])``)
+3. ``modules/sales/quotations/quotation-build.util.ts``: ``BuiltGroup`` เพิ่ม ``shippingMethod: string | null`` และ ``buildGroupsAndLines`` ใส่ ``group.shippingMethod || null``
+4. ``modules/sales/quotations/quotations.service.ts`` (CRLF):
+   - INSERT กลุ่มใน ``create()`` และ ``replace()``: เพิ่มคอลัมน์ ``shipping_method`` (``$26``) ค่า ``g.shippingMethod || null``
+   - ``createRevision()``: เพิ่ม ``shipping_method`` (``$28``) ค่า ``g.shipping_method ?? null`` เพื่อคัดลอกไปใบ Revise
+   - การอ่าน (``findOneDetailed`` ใช้ ``SELECT *``) ได้คอลัมน์ใหม่เอง ไม่ต้องแก้
+
+*Frontend*
+5. ``src/utils/externalPartsAllocation.ts``: ``SHIPPING_METHOD_OPTIONS`` (code + ป้าย), type ``ShippingMethod``, ฟังก์ชัน ``shippingMethodLabel()`` และ ``ExternalGroup`` เพิ่ม ``shippingMethod?: ShippingMethod | null``
+6. ``src/components/ExternalPartForm.tsx``:
+   - import ตัวเลือก/type
+   - state ``shippingMethod`` ตั้งค่าตอนเปิดกลุ่มเดิม (``initialGroup.shippingMethod``) และรีเซ็ตเป็น '' ตอนเพิ่มกลุ่มใหม่และตอนล้างฟอร์ม (2 จุด)
+   - ตอน submit ส่ง ``shippingMethod: shippingMethod || null``
+   - UI: กลุ่มขนส่ง (แถวที่ 3 ของ Source) เปลี่ยนจาก 3 เป็น 4 คอลัมน์ ช่องแรกเป็น select "Shipping Method" (``id="external-shipping-method"``) ค่าว่างแสดง "— Not specified —" (สีเทา) และตามด้วย Shipping Cost, Estimated Delivery, Installation Included เหมือนเดิม
+7. ``src/App.tsx`` และ ``src/utils/savedQuotationExports.ts``: ตอนโหลดใบอ่าน ``shippingMethod: group.shipping_method || null``
+8. ``src/utils/quotationRows.ts``:
+   - ``AggregatedBrand.shipping`` และค่าขนส่งของกลุ่มที่ไม่มี Brand เปลี่ยนจากตัวเลขเป็น ``Map<วิธีส่ง, ยอด>`` (ตามลำดับที่พบ) พร้อมตัวช่วย ``addShipping``
+   - แถวค่าขนส่ง 1 แถวต่อ (Brand, วิธีส่ง) ป้ายเป็น "Estimated Shipping Cost (Air Freight)" / "Estimated Shipping Cost (From Webasto, Air Freight)" ถ้าไม่ระบุวิธีส่งใช้ป้ายเดิม (ไม่มีวงเล็บ / "(From Webasto)")
+   - ป้ายบนหน้าจอ (``shippingLineLabel``) และ Cost & Profit ไม่ได้แก้
+
+**การตรวจสอบที่ทำจริง:**
+- **migration บน scratch DB** ``scratch_shipmethod_1798173082`` สร้างจาก ``database/schema_dump_70(with_data).sql`` (dump ล่าสุด 2026-12-24 11:12, restore ไม่มี error) แล้ว**ลบทิ้งแล้ว** (ตรวจ ``pg_database`` = 0):
+  - up สำเร็จ, บันทึก 'air' ได้, ค่า 'teleport' ถูก CHECK ปฏิเสธ
+  - ข้อมูลเดิม 23 แถวอยู่ครบ
+  - down ลบคอลัมน์ได้ (เหลือ 0 คอลัมน์)
+  - ไม่ได้แตะ ``cirrus_db``
+- **backend:** ``npx tsc -p tsconfig.json --noEmit`` 0 error (ครั้งแรกพบ 2 error ``BuiltGroup`` ไม่มี ``shippingMethod`` จึงแก้ข้อ 3) และ spec ของ ``sales/quotations`` + ``sales/reports`` ผ่าน 103/103
+- **frontend:** ``npx tsc`` exit 0, ``npx vitest run`` ผ่าน 197 ไม่ผ่าน 2 เป็นสองตัวเดิมเรื่อง Labor/Labour, eslint ของ 5 ไฟล์ที่แก้เหมือนก่อนแก้ทุกข้อ (เทียบด้วยไฟล์สำรองชั่วคราวใน src แล้วลบ ตรวจแล้วว่าไม่มีไฟล์ ``zz_`` เหลือ), ทุกไฟล์ยังเป็น CRLF
+- **test ชั่วคราว ป้ายแถวค่าขนส่ง** (ลบแล้ว):
+  - ไม่มี Brand ไม่มีวิธี: "Estimated Shipping Cost"
+  - ไม่มี Brand + air: "Estimated Shipping Cost (Air Freight)"
+  - Brand ไม่มีวิธี: "(From Webasto)"
+  - Brand + sea: "(From Webasto, Sea Freight)"
+  - 2 กลุ่มไม่มี Brand วิธีเดียวกัน: รวม 1 แถว (214)
+  - วิธีต่างกัน: แยก 2 แถว
+  - Brand เดียวกัน air + ไม่ระบุ: แยก 2 แถว
+  - ยอด shippingTotal รวมเท่าเดิมทุกกรณี
+
+**ลำดับการขึ้นระบบที่ต้องทำ (สำคัญ):**
+1. รัน migration (``npm run migration:run`` ใน ems-backend)
+2. ขึ้น backend ตัวใหม่
+3. ขึ้น frontend
+- backend ตั้ง ``forbidNonWhitelisted`` ไว้ ถ้า frontend ตัวใหม่ส่ง ``shippingMethod`` ไปหา backend ตัวเก่า การบันทึกจะถูกปฏิเสธ (400)
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้าจอจริง ยังไม่ได้บันทึกจริงผ่านหน้าเว็บ และยังไม่ได้ export PDF จริง
+
+**เรื่องที่รอผู้ใช้ตัดสิน:** ตัวเลือก "Courier (Express)" ใน PDF จะเป็น "Estimated Shipping Cost (Courier (Express))" (วงเล็บซ้อน) ยังไม่ได้เปลี่ยน เพราะเป็นชื่อที่ผู้ใช้อนุมัติ
+
 ## 2026-12-24 15:16:11 (Asia/Bangkok, UTC+7)
 
 ### Quotation PDF: เพิ่มช่องลายเซ็น "Checked by" / Cost & Profit PDF: เพิ่มคอลัมน์ "Import Tax %"

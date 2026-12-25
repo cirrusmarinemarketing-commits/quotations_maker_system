@@ -36,6 +36,20 @@ export type ExternalPart = {
   importTaxPercent: number
   importTaxAmount: number
 }
+// Codes match the backend CHECK constraint; labels are what the quotation PDF prints
+export const SHIPPING_METHOD_OPTIONS = [
+  { value: 'air', label: 'Air Freight' },
+  { value: 'sea', label: 'Sea Freight' },
+  { value: 'rail', label: 'Rail Freight' },
+  { value: 'road', label: 'Road Freight' },
+  { value: 'courier', label: 'Courier (Express)' },
+] as const
+export type ShippingMethod = (typeof SHIPPING_METHOD_OPTIONS)[number]['value']
+
+export function shippingMethodLabel(method: string | null | undefined): string {
+  return SHIPPING_METHOD_OPTIONS.find((option) => option.value === method)?.label ?? ''
+}
+
 export type ExternalGroup = {
   id: string
   sourceType: SourceType
@@ -55,6 +69,8 @@ export type ExternalGroup = {
   shippingCost: number
   importTax: number
   estimatedDelivery: string
+  // Optional; null/undefined = not specified (no parentheses on the PDF shipping line)
+  shippingMethod?: ShippingMethod | null
   warranty: string
   installationIncluded: boolean
   containsStockItems: boolean
