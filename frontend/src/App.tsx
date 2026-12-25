@@ -32,6 +32,7 @@ import {
 } from './utils/externalPartsAllocation'
 import QuotationView from './pages/QuotationView'
 import QuotationList from './pages/QuotationList'
+import QuotationDashboard from './pages/QuotationDashboard'
 import LoginScreen from './pages/LoginScreen'
 import { formatMoneyDisplay, formatQtyDisplay } from './utils/money'
 import { api, bootstrapSsoAuth, clearSession, EMS_FRONTEND_URL, logoutSso, setUnauthorizedHandler, type Company } from './services/api'
@@ -188,7 +189,7 @@ function App() {
   const [jobDescription, setJobDescription] = useState('')
   const [location, setLocation] = useState('')
   const [clientId, setClientId] = useState<string | null>(null)
-  const [currentPage, setCurrentPage] = useState<'create' | 'list' | 'view'>(() =>
+  const [currentPage, setCurrentPage] = useState<'create' | 'list' | 'view' | 'dashboard'>(() =>
     new URLSearchParams(window.location.search).get('page') === 'quotations' ? 'list' : 'create',
   )
   const [viewQuotationId, setViewQuotationId] = useState<string | null>(null)
@@ -1429,6 +1430,7 @@ function App() {
         <QuotationList
           onView={openQuotationView}
           onEdit={openQuotationEdit}
+          onDashboard={() => setCurrentPage('dashboard')}
           onCreate={() => {
             resetQuotationForm()
             setCurrentPage('create')
@@ -1439,6 +1441,10 @@ function App() {
         {logoutConfirmModal}
       </>
     )
+  }
+
+  if (currentPage === 'dashboard') {
+    return <QuotationDashboard onBack={openQuotationList} onView={openQuotationView} />
   }
 
   if (currentPage === 'view' && viewQuotationId) {

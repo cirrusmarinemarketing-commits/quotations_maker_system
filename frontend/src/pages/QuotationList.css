@@ -875,13 +875,14 @@
   font-size: 14px;
 }
 
-/* 6 columns: Quotation / Customer / Issue Date / Status / Total / Actions */
-.qt-list .quotation-table th:nth-child(1) { width: 17%; }
-.qt-list .quotation-table th:nth-child(2) { width: 29%; }
-.qt-list .quotation-table th:nth-child(3) { width: 14%; }
-.qt-list .quotation-table th:nth-child(4) { width: 14%; }
-.qt-list .quotation-table th:nth-child(5) { width: 15%; }
-.qt-list .quotation-table th:nth-child(6) { width: 11%; }
+/* 7 columns: Quotation / Customer / Job Description / Issue Date / Status / Total / Actions */
+.qt-list .quotation-table th:nth-child(1) { width: 15%; }
+.qt-list .quotation-table th:nth-child(2) { width: 20%; }
+.qt-list .quotation-table th:nth-child(3) { width: 24%; }
+.qt-list .quotation-table th:nth-child(4) { width: 11%; }
+.qt-list .quotation-table th:nth-child(5) { width: 13%; }
+.qt-list .quotation-table th:nth-child(6) { width: 10%; }
+.qt-list .quotation-table th:nth-child(7) { width: 7%; }
 
 .qt-list .quotation-row-clickable {
   cursor: pointer;
@@ -1365,6 +1366,17 @@ a.quotation-more-item {
   border-color: #0369A1;
   background: #0369A1;
   color: #FFFFFF;
+}
+
+/* Icon-only row action (Edit / View). */
+.qt-list .quotation-icon-button {
+  width: 34px;
+  padding: 0;
+}
+
+.qt-list .quotation-icon-button svg {
+  width: 16px;
+  height: 16px;
 }
 
 .qt-list .quotation-cost-profit-button {

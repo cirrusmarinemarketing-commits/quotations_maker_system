@@ -48,6 +48,8 @@ type QuotationListProps = {
   // does -- optional so existing callers that only pass onView keep
   // working (Revise simply falls back to onView for those).
   onEdit?: (quotationId: string) => void
+  // Opens the Quotation Dashboard page; the button is hidden when not passed.
+  onDashboard?: () => void
 }
 
 const STATUS_OPTIONS = [
@@ -176,7 +178,7 @@ function getCostProfitHref(quotation: Quotation): string {
   return `/cost-and-profit?quotationId=${encodeURIComponent(quotation.id)}&month=${encodeURIComponent(month)}`
 }
 
-function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: QuotationListProps) {
+function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl, onLogout }: QuotationListProps) {
   const [quotations, setQuotations] = useState<Quotation[]>([])
   const [companies, setCompanies] = useState<Company[]>([])
   const [loading, setLoading] = useState(true)
@@ -534,6 +536,19 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
             <span className="quotation-header-divider" aria-hidden="true" />
           )}
 
+          {onDashboard && (
+            <button
+              type="button"
+              className="quotation-btn quotation-btn-header-secondary"
+              onClick={onDashboard}
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2.5 2.5h4.5v5H2.5zM9 2.5h4.5v3H9zM9 7.5h4.5v6H9zM2.5 9.5h4.5v4H2.5z" />
+              </svg>
+              Dashboard
+            </button>
+          )}
+
           <button
             type="button"
             className="quotation-btn quotation-btn-header-secondary"
@@ -700,6 +715,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                 <tr>
                   <th>Quotation / Company</th>
                   <th>Customer / Vessel</th>
+                  <th>Job Description</th>
                   <th>Issue Date</th>
                   <th>Status</th>
                   <th className="quotation-table-number">Total</th>
@@ -716,6 +732,10 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                     <td>
                       <div className="quotation-skeleton quotation-skeleton-md" />
                       <div className="quotation-skeleton quotation-skeleton-sm" />
+                    </td>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-full" />
+                      <div className="quotation-skeleton quotation-skeleton-md" />
                     </td>
                     <td>
                       <div className="quotation-skeleton quotation-skeleton-md" />
@@ -773,6 +793,7 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                 <tr>
                   <th>Quotation / Company</th>
                   <th>Customer / Vessel</th>
+                  <th>Job Description</th>
                   <th aria-sort={sortBy === 'date-asc' ? 'ascending' : sortBy === 'date-desc' ? 'descending' : 'none'}>
                     <button
                       type="button"
@@ -826,6 +847,8 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
               <tbody>
                 {paginatedQuotations.map((quotation, rowIndex) => {
                   const openUpward = paginatedQuotations.length > 2 && rowIndex >= paginatedQuotations.length - 2
+                  const jobDesc = getJobDescription(quotation)
+                  const hasLongJobDesc = jobDesc !== '-' && jobDesc.length > 65
                   const status = quotation.status.toLowerCase()
                   const isUpdating = updatingId === quotation.id
                   // Implement -- Quotation Permissions & Accepted
@@ -895,6 +918,26 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
                       </td>
 
                       <td>
+                        <div className={`quotation-job-desc-wrap${hasLongJobDesc ? ' has-popover' : ''}`}>
+                          <span
+                            className="quotation-job-description"
+                            tabIndex={hasLongJobDesc ? 0 : undefined}
+                            title={hasLongJobDesc ? undefined : jobDesc}
+                          >
+                            {jobDesc}
+                          </span>
+                          {hasLongJobDesc && (
+                            <div
+                              className={`quotation-job-popover${openUpward ? ' quotation-job-popover-up' : ''}`}
+                              role="tooltip"
+                            >
+                              {jobDesc}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+
+                      <td>
                         <span className="quotation-issue-date">{formatDate(getIssueDate(quotation))}</span>
                       </td>
 
@@ -940,13 +983,33 @@ function QuotationList({ onView, onCreate, onEdit, backToCirrusUrl, onLogout }: 
 
                       <td className="quotation-view-cell">
                         <div className="quotation-row-actions">
-                          <button
-                            type="button"
-                            className="quotation-view-button quotation-action-view"
-                            onClick={() => onView(quotation.id)}
-                          >
-                            View
-                          </button>
+                          {/* Draft rows open the edit form; other statuses cannot be edited (the backend rejects it), so they open the view. */}
+                          {status === 'draft' ? (
+                            <button
+                              type="button"
+                              className="quotation-view-button quotation-action-view quotation-icon-button"
+                              aria-label={`Edit ${quotation.number}`}
+                              title="Edit"
+                              onClick={() => (onEdit ? onEdit(quotation.id) : onView(quotation.id))}
+                            >
+                              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M11 2.75 13.25 5 6 12.25l-3 .75.75-3L11 2.75Z" />
+                              </svg>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="quotation-view-button quotation-action-view quotation-icon-button"
+                              aria-label={`View ${quotation.number}`}
+                              title="View"
+                              onClick={() => onView(quotation.id)}
+                            >
+                              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M1.75 8S4.25 3.25 8 3.25 14.25 8 14.25 8 11.75 12.75 8 12.75 1.75 8 1.75 8Z" />
+                                <circle cx="8" cy="8" r="2" />
+                              </svg>
+                            </button>
+                          )}
 
                           <div className="quotation-more-menu">
                             <button
