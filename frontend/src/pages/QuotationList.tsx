@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { api, hasPermission, type Company } from '../services/api'
+import { api, hasPermission, type Company, type PaymentStatus, type QuotationProgress, type WorkStatus } from '../services/api'
 import { getCreatedByName } from './quotationListHelpers'
+import {
+  CANCEL_REASON_MAX_LENGTH,
+  PAYMENT_STATUS_OPTIONS,
+  WORK_STATUS_OPTIONS,
+  getProgressActions,
+  hasProgress,
+  matchesProgressFilter,
+  paymentStatusLabel,
+  workStatusLabel,
+} from '../utils/quotationProgress'
 import { exportSavedCostProfitPDF, exportSavedQuotationPDF } from '../utils/savedQuotationExports'
 import './QuotationList.css'
 
@@ -32,6 +42,14 @@ type Quotation = {
   ctlTotal?: string | number | null
   discountAmount?: string | number | null
   updatedAt?: string | null
+  // Payment / job status, only on accepted quotations
+  paymentStatus?: PaymentStatus | null
+  paymentStatusUpdatedAt?: string | null
+  paymentStatusUpdatedByName?: string | null
+  workStatus?: WorkStatus | null
+  workStatusUpdatedAt?: string | null
+  workStatusUpdatedByName?: string | null
+  cancelReason?: string | null
 }
 
 type QuotationListProps = {
@@ -187,6 +205,11 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
   const [search, setSearch] = useState('')
   const [companyFilter, setCompanyFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [paymentFilter, setPaymentFilter] = useState<'all' | PaymentStatus>('all')
+  const [workFilter, setWorkFilter] = useState<'all' | WorkStatus>('all')
+  const [progressBusyId, setProgressBusyId] = useState<string | null>(null)
+  const [progressError, setProgressError] = useState('')
+  const [cancelDraft, setCancelDraft] = useState<{ id: string; reason: string } | null>(null)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [updatingId, setUpdatingId] = useState<string | null>(null)
@@ -282,10 +305,18 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
     try {
       const result = await api.updateQuotationStatus(quotationId, status)
 
+      const nextStatus = result?.quotation?.status || status
       setQuotations((current) =>
         current.map((quotation) =>
           quotation.id === quotationId
-            ? { ...quotation, status: result?.quotation?.status || status }
+            ? {
+                ...quotation,
+                status: nextStatus,
+                // The backend starts payment / job tracking on accept; mirrored here until the next reload
+                ...(nextStatus === 'accepted'
+                  ? { paymentStatus: 'unpaid' as const, workStatus: 'in_progress' as const, paymentStatusUpdatedAt: new Date().toISOString(), workStatusUpdatedAt: new Date().toISOString() }
+                  : {}),
+              }
             : quotation,
         ),
       )
@@ -295,6 +326,38 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
     } finally {
       setUpdatingId(null)
     }
+  }
+
+  // Applies a payment / job change and merges the server's fresh values into the row
+  const runProgressChange = async (quotationId: string, change: () => Promise<{ quotation: QuotationProgress }>) => {
+    setProgressBusyId(quotationId)
+    setProgressError('')
+    try {
+      const { quotation: progress } = await change()
+      setQuotations((current) => current.map((quotation) => (quotation.id === quotationId ? { ...quotation, ...progress } : quotation)))
+      setCancelDraft(null)
+    } catch (err) {
+      console.error('Failed to update payment / job status:', err)
+      setProgressError(err instanceof Error ? err.message : 'Failed to update payment / job status')
+    } finally {
+      setProgressBusyId(null)
+    }
+  }
+
+  const handlePaymentChange = (quotation: Quotation, paymentStatus: PaymentStatus) => {
+    if (paymentStatus === quotation.paymentStatus) return
+    void runProgressChange(quotation.id, () => api.updatePaymentStatus(quotation.id, paymentStatus))
+  }
+
+  const handleMarkCompleted = (quotation: Quotation) => {
+    if (!window.confirm(`Mark ${quotation.number} as completed? This cannot be undone, and the payment status will be locked.`)) return
+    void runProgressChange(quotation.id, () => api.updateWorkStatus(quotation.id, 'completed'))
+  }
+
+  const handleConfirmCancel = (quotation: Quotation, reason: string) => {
+    if (!reason.trim()) return
+    if (!window.confirm(`Cancel the job for ${quotation.number}? This cannot be undone, and it will no longer count in accepted totals.`)) return
+    void runProgressChange(quotation.id, () => api.updateWorkStatus(quotation.id, 'cancelled', reason.trim()))
   }
 
   // claude_prompt.txt ("v186"): the list's own Revise entry point -- same
@@ -361,6 +424,8 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
     accepted: companyFilteredQuotations.filter((item) => item.status.toLowerCase() === 'accepted').length,
     rejected: companyFilteredQuotations.filter((item) => item.status.toLowerCase() === 'rejected').length,
     expired: companyFilteredQuotations.filter((item) => item.status.toLowerCase() === 'expired').length,
+    completed: companyFilteredQuotations.filter((item) => hasProgress(item) && item.workStatus === 'completed').length,
+    cancelled: companyFilteredQuotations.filter((item) => hasProgress(item) && item.workStatus === 'cancelled').length,
   }), [companyFilteredQuotations])
 
   const filteredQuotations = useMemo(() => {
@@ -395,9 +460,11 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
           (!dateTo || date <= dateTo),
         )
 
-      return matchesSearch && matchesStatus && matchesDate
+      const matchesProgress = matchesProgressFilter(quotation, paymentFilter, workFilter)
+
+      return matchesSearch && matchesStatus && matchesDate && matchesProgress
     })
-  }, [companyFilteredQuotations, search, statusFilter, dateFrom, dateTo])
+  }, [companyFilteredQuotations, search, statusFilter, dateFrom, dateTo, paymentFilter, workFilter])
 
   const toggleSort = (column: 'date' | 'total') => {
     setSortBy((current) => {
@@ -431,7 +498,7 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [search, companyFilter, statusFilter, dateFrom, dateTo, sortBy, pageSize])
+  }, [search, companyFilter, statusFilter, dateFrom, dateTo, sortBy, pageSize, paymentFilter, workFilter])
 
   const totalPages = Math.max(1, Math.ceil(sortedQuotations.length / pageSize))
   const safePage = Math.min(currentPage, totalPages)
@@ -467,6 +534,8 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
     setSearch('')
     setCompanyFilter('all')
     setStatusFilter('all')
+    setPaymentFilter('all')
+    setWorkFilter('all')
     clearDateFilters()
   }
 
@@ -474,6 +543,8 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
     search.trim() ||
     companyFilter !== 'all' ||
     statusFilter !== 'all' ||
+    paymentFilter !== 'all' ||
+    workFilter !== 'all' ||
     dateFrom ||
     dateTo,
   )
@@ -486,6 +557,8 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
 
   const openDetails = (quotationId: string) => {
     setOpenMenuId(null)
+    setProgressError('')
+    setCancelDraft(null)
     setDetailId(quotationId)
   }
 
@@ -589,9 +662,31 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
             key={status}
             type="button"
             className={`quotation-stat-card qt-stat-${status === 'all' ? 'total' : status}`}
-            aria-pressed={statusFilter === status}
+            aria-pressed={statusFilter === status && workFilter === 'all'}
             aria-label={`${label}, ${count} quotations`}
-            onClick={() => setStatusFilter(status)}
+            onClick={() => {
+              setStatusFilter(status)
+              setWorkFilter('all')
+            }}
+          >
+            <span>{label}</span>
+            <strong>{count}</strong>
+          </button>
+        ))}
+        {([
+          ['completed', 'Completed', summary.completed],
+          ['cancelled', 'Cancelled', summary.cancelled],
+        ] as const).map(([work, label, count]) => (
+          <button
+            key={work}
+            type="button"
+            className={`quotation-stat-card qt-stat-work-${work}`}
+            aria-pressed={workFilter === work}
+            aria-label={`${label} jobs, ${count} quotations`}
+            onClick={() => {
+              setStatusFilter('all')
+              setWorkFilter(work)
+            }}
           >
             <span>{label}</span>
             <strong>{count}</strong>
@@ -642,6 +737,34 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
               aria-label="Filter by status"
             >
               {STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="quotation-filter"
+              value={paymentFilter}
+              onChange={(event) => setPaymentFilter(event.target.value as 'all' | PaymentStatus)}
+              aria-label="Filter by payment status"
+            >
+              <option value="all">All Payments</option>
+              {PAYMENT_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="quotation-filter"
+              value={workFilter}
+              onChange={(event) => setWorkFilter(event.target.value as 'all' | WorkStatus)}
+              aria-label="Filter by job status"
+            >
+              <option value="all">All Jobs</option>
+              {WORK_STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -973,6 +1096,16 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
                             ))}
                           </select>
                         </div>
+                        {hasProgress(quotation) && (
+                          <div className="qt-progress-badges">
+                            <span className={`qt-progress-badge payment-${quotation.paymentStatus}`}>
+                              {paymentStatusLabel(quotation.paymentStatus)}
+                            </span>
+                            <span className={`qt-progress-badge work-${quotation.workStatus}`}>
+                              {workStatusLabel(quotation.workStatus)}
+                            </span>
+                          </div>
+                        )}
                       </td>
 
                       <td className="quotation-table-number">
@@ -1330,6 +1463,133 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
                       ))}
                     </dl>
                   </section>
+
+                  {hasProgress(quotation) && (() => {
+                    const actions = getProgressActions(quotation, hasPermission)
+                    const isBusy = progressBusyId === quotation.id
+                    const draft = cancelDraft?.id === quotation.id ? cancelDraft : null
+                    const changedBy = (name?: string | null, at?: string | null) =>
+                      [name, at ? formatDateTime(at) : ''].filter(Boolean).join(' · ')
+
+                    return (
+                      <section className="qt-detail-section qt-progress" aria-labelledby="qt-detail-progress">
+                        <h3 id="qt-detail-progress">Payment &amp; job</h3>
+                        <dl className="qt-detail-list">
+                          <div className="qt-detail-list-row">
+                            <dt>Payment</dt>
+                            <dd>
+                              <div className="qt-progress-value">
+                                {actions.canChangePayment ? (
+                                  <select
+                                    className="qt-progress-select"
+                                    value={quotation.paymentStatus ?? 'unpaid'}
+                                    disabled={isBusy}
+                                    onChange={(event) => handlePaymentChange(quotation, event.target.value as PaymentStatus)}
+                                    aria-label={`Payment status for ${quotation.number}`}
+                                  >
+                                    {PAYMENT_STATUS_OPTIONS.map((option) => (
+                                      <option key={option.value} value={option.value}>
+                                        {option.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className={`qt-progress-badge payment-${quotation.paymentStatus}`}>
+                                    {paymentStatusLabel(quotation.paymentStatus)}
+                                  </span>
+                                )}
+                                <span className="qt-progress-meta">
+                                  {changedBy(quotation.paymentStatusUpdatedByName, quotation.paymentStatusUpdatedAt)}
+                                </span>
+                              </div>
+                            </dd>
+                          </div>
+                          <div className="qt-detail-list-row">
+                            <dt>Job</dt>
+                            <dd>
+                              <div className="qt-progress-value">
+                                <span className={`qt-progress-badge work-${quotation.workStatus}`}>
+                                  {workStatusLabel(quotation.workStatus)}
+                                </span>
+                                <span className="qt-progress-meta">
+                                  {changedBy(quotation.workStatusUpdatedByName, quotation.workStatusUpdatedAt)}
+                                </span>
+                              </div>
+                            </dd>
+                          </div>
+                          {quotation.workStatus === 'cancelled' && (
+                            <div className="qt-detail-list-row">
+                              <dt>Cancel reason</dt>
+                              <dd className="qt-progress-reason">{quotation.cancelReason || '—'}</dd>
+                            </div>
+                          )}
+                        </dl>
+
+                        {(actions.canComplete || actions.canCancel) && !draft && (
+                          <div className="qt-progress-actions">
+                            {hasPermission('sales.fulfill') && (
+                              <button
+                                type="button"
+                                className="qt-detail-action qt-progress-complete"
+                                onClick={() => handleMarkCompleted(quotation)}
+                                disabled={isBusy || !actions.canComplete}
+                                title={actions.canComplete ? undefined : 'Set the payment status to Paid in full first'}
+                              >
+                                Mark completed
+                              </button>
+                            )}
+                            {actions.canCancel && (
+                              <button
+                                type="button"
+                                className="qt-detail-action qt-progress-cancel"
+                                onClick={() => setCancelDraft({ id: quotation.id, reason: '' })}
+                                disabled={isBusy}
+                              >
+                                Cancel job
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {draft && (
+                          <div className="qt-progress-cancel-form">
+                            <label htmlFor="qt-cancel-reason">Reason for cancelling (required)</label>
+                            <textarea
+                              id="qt-cancel-reason"
+                              rows={3}
+                              maxLength={CANCEL_REASON_MAX_LENGTH}
+                              value={draft.reason}
+                              onChange={(event) => setCancelDraft({ id: quotation.id, reason: event.target.value })}
+                              disabled={isBusy}
+                            />
+                            <div className="qt-progress-cancel-footer">
+                              <span className="qt-progress-meta">
+                                {draft.reason.length}/{CANCEL_REASON_MAX_LENGTH}
+                              </span>
+                              <button type="button" className="qt-detail-action" onClick={() => setCancelDraft(null)} disabled={isBusy}>
+                                Keep job
+                              </button>
+                              <button
+                                type="button"
+                                className="qt-detail-action qt-progress-cancel"
+                                onClick={() => handleConfirmCancel(quotation, draft.reason)}
+                                disabled={isBusy || !draft.reason.trim()}
+                              >
+                                {isBusy ? 'Cancelling…' : 'Confirm cancel'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {actions.note && <p className="qt-progress-note">{actions.note}</p>}
+                        {progressError && (
+                          <p className="qt-progress-error" role="alert">
+                            {progressError}
+                          </p>
+                        )}
+                      </section>
+                    )
+                  })()}
                 </div>
 
                 <section className="qt-detail-aside" aria-labelledby="qt-detail-amounts">

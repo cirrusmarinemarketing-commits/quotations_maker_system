@@ -13,17 +13,20 @@ export type DashboardQuotation = {
   customerName?: string | null
   customer_name?: string | null
   createdAt?: string | null
+  workStatus?: string | null
+  work_status?: string | null
 }
 
 export const STATUSES = ['draft', 'sent', 'accepted', 'rejected', 'expired'] as const
 export type QuotationStatus = (typeof STATUSES)[number]
 
 const toCents = (v: string | number) => Math.round(Number(v || 0) * 100)
-export const currencyOf = (q: DashboardQuotation) => (q.currency || 'THB').trim().toUpperCase()
 export const statusOf = (q: DashboardQuotation) => q.status.toLowerCase()
 export const issueDateOf = (q: DashboardQuotation) => (q.issueDate || q.issue_date || '').slice(0, 10)
 export const validUntilOf = (q: DashboardQuotation) => (q.validUntil || q.valid_until || '').slice(0, 10)
 export const customerOf = (q: DashboardQuotation) => q.customerName || q.customer_name || '—'
+// An accepted quotation whose job was cancelled counts nowhere (not accepted, not in win rate)
+export const isCancelledJob = (q: DashboardQuotation) => statusOf(q) === 'accepted' && (q.workStatus || q.work_status) === 'cancelled'
 
 // Bangkok calendar date (YYYY-MM-DD).
 export function bangkokToday(now: Date = new Date()): string {
@@ -40,31 +43,31 @@ function shiftMonth(month: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
-export function currenciesOf(rows: DashboardQuotation[]): string[] {
-  const set = new Set(rows.map(currencyOf))
-  return [...set].sort((a, b) => (a === 'THB' ? -1 : b === 'THB' ? 1 : a.localeCompare(b)))
-}
-
 export type DashboardData = {
   count: number
+  cancelledCount: number // accepted quotations whose job was cancelled, left out of every figure below
   countByStatus: Record<QuotationStatus, number>
   valueByStatus: Record<QuotationStatus, number>
   acceptedValue: number
   awaitingValue: number
-  winRate: number | null // accepted / (accepted + rejected + expired), percent
-  otherCurrencyCount: number
+  winRate: number | null // accepted / (accepted + rejected + expired), percent; cancelled jobs in neither
   monthly: { label: string; value: number; previous: number }[]
   topCustomers: { name: string; value: number; count: number }[]
   expiringSoon: { id: string; number: string; customer: string; total: number; validUntil: string; daysLeft: number; status: string }[]
   recent: { id: string; number: string; customer: string; total: number; status: string; issueDate: string }[]
 }
 
-// All money figures are for one currency; quotations in other currencies are only counted in otherCurrencyCount.
-export function buildDashboard(rows: DashboardQuotation[], currency: string, today: string = bangkokToday(), months = 7): DashboardData {
-  const inCurrency = rows.filter((q) => currencyOf(q) === currency)
+// Every quotation counts (no currency filter); figures are shown as THB.
+export function buildDashboard(rows: DashboardQuotation[], today: string = bangkokToday(), months = 7): DashboardData {
+  const allRows = rows
   const countByStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<QuotationStatus, number>
   const centsByStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<QuotationStatus, number>
-  for (const q of inCurrency) {
+  let cancelledCount = 0
+  for (const q of allRows) {
+    if (isCancelledJob(q)) {
+      cancelledCount += 1
+      continue
+    }
     const s = statusOf(q) as QuotationStatus
     if (!(s in countByStatus)) continue
     countByStatus[s] += 1
@@ -75,8 +78,8 @@ export function buildDashboard(rows: DashboardQuotation[], currency: string, tod
   // Accepted value per issue month: last `months` months up to the current Bangkok month, vs the same month a year earlier.
   const currentMonth = today.slice(0, 7)
   const acceptedByMonth = new Map<string, number>()
-  for (const q of inCurrency) {
-    if (statusOf(q) !== 'accepted') continue
+  for (const q of allRows) {
+    if (statusOf(q) !== 'accepted' || isCancelledJob(q)) continue
     const m = issueDateOf(q).slice(0, 7)
     acceptedByMonth.set(m, (acceptedByMonth.get(m) ?? 0) + toCents(q.total))
   }
@@ -88,8 +91,8 @@ export function buildDashboard(rows: DashboardQuotation[], currency: string, tod
   })
 
   const byCustomer = new Map<string, { cents: number; count: number }>()
-  for (const q of inCurrency) {
-    if (statusOf(q) !== 'accepted') continue
+  for (const q of allRows) {
+    if (statusOf(q) !== 'accepted' || isCancelledJob(q)) continue
     const c = customerOf(q)
     const cur = byCustomer.get(c) ?? { cents: 0, count: 0 }
     byCustomer.set(c, { cents: cur.cents + toCents(q.total), count: cur.count + 1 })
@@ -100,7 +103,7 @@ export function buildDashboard(rows: DashboardQuotation[], currency: string, tod
     .slice(0, 5)
 
   // Draft / Sent that are still valid and expire within the next 7 days (today counts as 0 days left).
-  const expiringSoon = inCurrency
+  const expiringSoon = allRows
     .filter((q) => ['draft', 'sent'].includes(statusOf(q)) && validUntilOf(q))
     .map((q) => ({
       id: q.id,
@@ -114,19 +117,19 @@ export function buildDashboard(rows: DashboardQuotation[], currency: string, tod
     .filter((q) => q.daysLeft >= 0 && q.daysLeft <= 7)
     .sort((a, b) => a.daysLeft - b.daysLeft || a.number.localeCompare(b.number))
 
-  const recent = [...inCurrency]
+  const recent = [...allRows]
     .sort((a, b) => (b.createdAt || issueDateOf(b)).localeCompare(a.createdAt || issueDateOf(a)))
     .slice(0, 10)
     .map((q) => ({ id: q.id, number: q.number, customer: customerOf(q), total: toCents(q.total) / 100, status: statusOf(q), issueDate: issueDateOf(q) }))
 
   return {
-    count: inCurrency.length,
+    count: allRows.length,
+    cancelledCount,
     countByStatus,
     valueByStatus: Object.fromEntries(STATUSES.map((s) => [s, centsByStatus[s] / 100])) as Record<QuotationStatus, number>,
     acceptedValue: centsByStatus.accepted / 100,
     awaitingValue: centsByStatus.sent / 100,
     winRate: decided > 0 ? (countByStatus.accepted / decided) * 100 : null,
-    otherCurrencyCount: rows.length - inCurrency.length,
     monthly,
     topCustomers,
     expiringSoon,

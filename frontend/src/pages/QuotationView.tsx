@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, hasPermission } from '../services/api'
+import { api, hasPermission, type PaymentStatus, type WorkStatus } from '../services/api'
+import { hasProgress, paymentStatusLabel, workStatusLabel } from '../utils/quotationProgress'
 import { computeCtlTotal } from '../utils/generateQuotationPDF'
 import {
   lotShipping,
@@ -32,6 +33,10 @@ type Quotation = {
   total: string
   notes: string | null
   location: string | null
+  // Payment / job status, only on accepted quotations (shown, not edited, on this page)
+  payment_status?: string | null
+  work_status?: string | null
+  cancel_reason?: string | null
 }
 
 type Customer = {
@@ -266,7 +271,12 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
         if (!current) return current
         return {
           ...current,
-          quotation: { ...current.quotation, status: updatedStatus },
+          quotation: {
+            ...current.quotation,
+            status: updatedStatus,
+            // The backend starts payment / job tracking on accept
+            ...(updatedStatus === 'accepted' ? { payment_status: 'unpaid', work_status: 'in_progress' } : {}),
+          },
         }
       })
     } catch (err) {
@@ -429,12 +439,25 @@ function QuotationView({ quotationId, onBack, onEdit }: QuotationViewProps) {
                   <span className="qv-badge-dot" />
                   {statusInfo.label}
                 </span>
+                {hasProgress({ status: normalizedStatus, paymentStatus: quotation.payment_status as PaymentStatus, workStatus: quotation.work_status as WorkStatus }) && (
+                  <>
+                    <span className={`qv-progress-badge payment-${quotation.payment_status}`}>
+                      {paymentStatusLabel(quotation.payment_status)}
+                    </span>
+                    <span className={`qv-progress-badge work-${quotation.work_status}`}>
+                      {workStatusLabel(quotation.work_status)}
+                    </span>
+                  </>
+                )}
               </div>
               <p className="qv-subtitle">
                 {[companyName, customer?.name || quotation.customer_name || quotation.customerName, vessel?.name]
                   .filter(Boolean)
                   .join(' · ') || 'No customer'}
               </p>
+              {quotation.work_status === 'cancelled' && quotation.cancel_reason && (
+                <p className="qv-cancel-reason">Job cancelled: {quotation.cancel_reason}</p>
+              )}
             </div>
           </div>
 

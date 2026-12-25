@@ -505,6 +505,22 @@ export type LoginResult = {
 // read from the live DB catalog) -- was 'accepted' | 'sent'.
 export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired'
 
+// Payment / job status of an accepted quotation (PAYMENT_WORK_STATUS_SPEC.md)
+export type PaymentStatus = 'unpaid' | 'deposit_paid' | 'paid_in_full'
+export type WorkStatus = 'in_progress' | 'completed' | 'cancelled'
+export type QuotationProgress = {
+  id: string
+  number: string
+  status: string
+  paymentStatus: PaymentStatus | null
+  paymentStatusUpdatedAt: string | null
+  paymentStatusUpdatedByName: string | null
+  workStatus: WorkStatus | null
+  workStatusUpdatedAt: string | null
+  workStatusUpdatedByName: string | null
+  cancelReason: string | null
+}
+
 export type CostProfitTotals = {
   // claude_prompt.txt (this round, "revenue = stored total due"): no longer
   // computed from lines -- at quotation level this is simply the stored
@@ -657,6 +673,8 @@ export type CostProfitQuotation = {
   // one spot from now on).
   updatedAt: string | null
   status: QuotationStatus
+  // 'cancelled' jobs are listed but left out of project / grand totals (backend)
+  workStatus?: WorkStatus | null
   statusDate: string
   statusDateEstimated: boolean
   totals: CostProfitTotals
@@ -741,6 +759,12 @@ export const api = {
 
   updateQuotationStatus: (id: string, status: string): Promise<{ quotation: { status: string } }> =>
     request(quotationsUrl(`/${id}/status`), { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  updatePaymentStatus: (id: string, paymentStatus: PaymentStatus): Promise<{ quotation: QuotationProgress }> =>
+    request(quotationsUrl(`/${id}/payment-status`), { method: 'PATCH', body: JSON.stringify({ paymentStatus }) }),
+
+  updateWorkStatus: (id: string, workStatus: 'completed' | 'cancelled', reason?: string): Promise<{ quotation: QuotationProgress }> =>
+    request(quotationsUrl(`/${id}/work-status`), { method: 'PATCH', body: JSON.stringify({ workStatus, reason }) }),
 
   // claude_prompt.txt ("v186 -- Quotation Authorization & Editing Workflow
   // Refactor"): the only way to change a non-Draft quotation's data --

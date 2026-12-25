@@ -2059,3 +2059,139 @@ a.quotation-more-item {
     flex: 1 1 120px;
   }
 }
+
+/* ---------- Payment / job status (PAYMENT_WORK_STATUS_SPEC.md) ---------- */
+
+.qt-list .qt-stat-work-completed span::before,
+.qt-list .qt-stat-work-cancelled span::before {
+  content: '';
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.qt-list .qt-stat-work-completed span::before { background: #15803D; }
+.qt-list .qt-stat-work-cancelled span::before { background: #DC2626; }
+
+.qt-list .qt-progress-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.qt-list .qt-progress-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.qt-list .qt-progress-badge.payment-unpaid { background: #F1F5F9; color: #475569; }
+.qt-list .qt-progress-badge.payment-deposit_paid { background: #E0F2FE; color: #075985; }
+.qt-list .qt-progress-badge.payment-paid_in_full { background: #DCFCE7; color: #166534; }
+.qt-list .qt-progress-badge.work-in_progress { background: #E2E8F0; color: #334155; }
+.qt-list .qt-progress-badge.work-completed { background: #166534; color: #FFFFFF; }
+.qt-list .qt-progress-badge.work-cancelled { background: #FEE2E2; color: #B91C1C; }
+
+.qt-list .qt-progress-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.qt-list .qt-progress-meta {
+  color: #64748B;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-list .qt-progress-select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #CBD5E1;
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font: inherit;
+  font-size: 13px;
+}
+
+.qt-list .qt-progress-select:focus-visible,
+.qt-list .qt-progress-cancel-form textarea:focus-visible {
+  outline: 2px solid #0EA5E9;
+  outline-offset: 1px;
+}
+
+.qt-list .qt-progress-reason {
+  white-space: pre-wrap;
+}
+
+.qt-list .qt-progress-actions,
+.qt-list .qt-progress-cancel-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.qt-list .qt-progress-cancel-footer .qt-progress-meta {
+  margin-right: auto;
+}
+
+.qt-list .qt-detail-action.qt-progress-complete:hover:not(:disabled) {
+  border-color: #BBF7D0;
+  background: #F0FDF4;
+  color: #166534;
+}
+
+.qt-list .qt-detail-action.qt-progress-cancel:hover:not(:disabled) {
+  border-color: #FECACA;
+  background: #FEF2F2;
+  color: #B91C1C;
+}
+
+.qt-list .qt-progress-cancel-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.qt-list .qt-progress-cancel-form label {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.qt-list .qt-progress-cancel-form textarea {
+  padding: 8px 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  color: #0F172A;
+  font: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}
+
+.qt-list .qt-progress-cancel-footer {
+  margin-top: 4px;
+}
+
+.qt-list .qt-progress-note,
+.qt-list .qt-progress-error {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.qt-list .qt-progress-note { color: #64748B; }
+.qt-list .qt-progress-error { color: #B91C1C; }

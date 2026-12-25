@@ -552,6 +552,7 @@ export default function CostAndProfitPage() {
                                     <span className={`cp-chip cp-chip-${q.status}`}>
                                       {statusChipText(q.status, q.statusDate)}
                                     </span>
+                                    {q.workStatus === 'cancelled' && <span className="cp-chip cp-chip-rejected">Job cancelled · not in totals</span>}
                                     {q.discount && <span className="cp-chip cp-chip-neutral">Discount {q.discount.percentOfPartsSubtotal}%</span>}
                                     {q.totals.linesWithoutCost > 0 && (
                                       <span className="cp-chip cp-chip-warning">{q.totals.linesWithoutCost} lines without cost</span>

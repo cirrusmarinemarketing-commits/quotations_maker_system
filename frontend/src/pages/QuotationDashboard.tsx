@@ -12,7 +12,10 @@ import {
 } from '@/components/ui/admin-dashboard-cards'
 import '@/components/ui/dashboard-theme.css'
 import { api } from '../services/api'
-import { STATUSES, buildDashboard, currenciesOf, type DashboardQuotation } from './quotationDashboardData'
+import { STATUSES, buildDashboard, type DashboardQuotation } from './quotationDashboardData'
+
+// Dashboard shows every quotation in THB (no currency filter)
+const DASHBOARD_CURRENCY = 'THB'
 
 type QuotationDashboardProps = {
   onBack: () => void
@@ -53,7 +56,6 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
   const [rows, setRows] = useState<DashboardQuotation[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [currency, setCurrency] = useState<string>('THB')
 
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -88,10 +90,8 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
     }
   }, [reloadKey])
 
-  const currencies = useMemo(() => currenciesOf(rows), [rows])
-  const activeCurrency = currencies.includes(currency) ? currency : currencies[0] ?? 'THB'
-  const data = useMemo(() => buildDashboard(rows, activeCurrency), [rows, activeCurrency])
-  const money = (n: number) => formatCurrency(n, activeCurrency)
+  const data = useMemo(() => buildDashboard(rows), [rows])
+  const money = (n: number) => formatCurrency(n, DASHBOARD_CURRENCY)
 
   const statusShares = STATUSES.filter((s) => data.valueByStatus[s] > 0).map((s) => ({
     label: `${STATUS_LABEL[s]} (${data.countByStatus[s]})`,
@@ -107,11 +107,6 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Quotations / Dashboard</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Quotation Dashboard</h1>
-            {data.otherCurrencyCount > 0 && !loading && (
-              <p className="mt-0.5 text-[13px] text-muted-foreground">
-                Figures in {activeCurrency}; {formatNumber(data.otherCurrencyCount)} quotation(s) in other currencies are not included.
-              </p>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -123,21 +118,6 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Quotation list
             </button>
-            <label className="flex h-8 items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 text-[13px] font-medium text-muted-foreground shadow-xs">
-              Currency
-              <select
-                value={activeCurrency}
-                onChange={(e) => setCurrency(e.target.value)}
-                disabled={currencies.length <= 1}
-                className="h-6 rounded-md text-[13px] font-semibold text-foreground"
-              >
-                {(currencies.length ? currencies : ['THB']).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button
               type="button"
               onClick={load}
@@ -168,7 +148,7 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
               <StatCard
                 label="Accepted value"
                 value={money(data.acceptedValue)}
-                hint={`${data.countByStatus.accepted} accepted`}
+                hint={`${data.countByStatus.accepted} accepted${data.cancelledCount > 0 ? ` · ${data.cancelledCount} cancelled excluded` : ''}`}
                 icon={CircleCheck}
                 accent="chart-2"
                 loading={loading}
@@ -176,7 +156,7 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
               <StatCard
                 label="Win rate"
                 value={data.winRate === null ? '—' : `${data.winRate.toFixed(1)}%`}
-                hint="accepted ÷ (accepted + rejected + expired)"
+                hint="accepted ÷ (accepted + rejected + expired), cancelled jobs excluded"
                 icon={Percent}
                 accent="chart-4"
                 loading={loading}
@@ -195,9 +175,9 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
               <div className="flex h-full flex-col lg:col-span-2">
                 <RevenueOverviewCard
                   title="Accepted value by month"
-                  description={`Accepted quotations by issue month (${activeCurrency}), dashed line = same month last year`}
+                  description={`Accepted quotations by issue month (${DASHBOARD_CURRENCY}), dashed line = same month last year`}
                   data={data.monthly}
-                  currency={activeCurrency}
+                  currency={DASHBOARD_CURRENCY}
                   loading={loading}
                   className="h-full"
                 />
@@ -207,7 +187,7 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
                   title="Value by status"
                   description="Quotation total per status (count in brackets)"
                   data={statusShares}
-                  currency={activeCurrency}
+                  currency={DASHBOARD_CURRENCY}
                   loading={loading}
                   className="h-full"
                 />
@@ -286,7 +266,7 @@ function QuotationDashboard({ onBack, onView }: QuotationDashboardProps) {
               </DataCard>
             </div>
 
-            <DataCard title="Latest quotations" description={`10 most recent (${activeCurrency})`} flush loading={loading}>
+            <DataCard title="Latest quotations" description={`10 most recent (${DASHBOARD_CURRENCY})`} flush loading={loading}>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>

@@ -69,7 +69,20 @@ export function formatCurrency(
   if (options?.compact && Math.abs(value) >= 1000) {
     const symbol =
       currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : ""
-    return `${symbol}${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}K`
+    // K / M / B / T; a value that rounds up to 1000 of one unit moves to the next (999,960 -> 1.0M, not 1000.0K)
+    const units = [
+      { size: 1e3, suffix: "K" },
+      { size: 1e6, suffix: "M" },
+      { size: 1e9, suffix: "B" },
+      { size: 1e12, suffix: "T" },
+    ]
+    let index = units.findIndex((_, i) => i === units.length - 1 || Math.abs(value) < units[i + 1].size)
+    const decimalsFor = (i: number) => (value % units[i].size === 0 ? 0 : 1)
+    if (index < units.length - 1 && Math.abs(Number((value / units[index].size).toFixed(decimalsFor(index)))) >= 1000) {
+      index += 1
+    }
+    const { size, suffix } = units[index]
+    return `${symbol}${(value / size).toFixed(decimalsFor(index))}${suffix}`
   }
   return new Intl.NumberFormat("en-US", {
     style: "currency",

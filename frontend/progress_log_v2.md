@@ -1,3 +1,207 @@
+## 2026-12-25 16:10:30 (Asia/Bangkok, UTC+7)
+
+### ลงมือทำ: สถานะการจ่ายเงิน และสถานะงาน (Completed / Cancelled) ตามสเปก `quotations/PAYMENT_WORK_STATUS_SPEC.md`
+
+คำสั่งผู้ใช้: "ข้อ 6 เอาตามที่เสนอทั้งหมด เริ่มได้เลย", win rate "ไม่นับเลย" (ไม่นับใบ Cancelled ทั้งตัวตั้งและตัวหาร) และหน้าจัดการสิทธิ์ของ EMS "ตรวจแล้วแจ้งก่อน"
+
+#### สิ่งที่ต่างจากสเปก (ต้องแจ้ง)
+1. **ต้องเพิ่ม migration อีก 1 ไฟล์ที่สเปกไม่ได้ระบุ:** ตอนทดสอบบน scratch DB พบว่า `core.permissions.action` เป็น enum `core.permission_action` ซึ่งมีแค่ create/read/update/delete/approve/export/revise ไม่มี `payment` กับ `fulfill` ส่วน unique `(module_id, action)` ทำให้ใช้ action เดิมซ้ำไม่ได้ สเปกข้อ 2.4 เขียนว่า "action ใหม่" แต่ไม่ได้ระบุว่าต้องเพิ่มค่าใน enum จึงสร้าง `1796220500000-SalesPaymentFulfillActions.ts` (`ALTER TYPE ... ADD VALUE IF NOT EXISTS 'payment'` / `'fulfill'`) ตามแบบเดิมของ `SalesReviseAction1788530000000` โดย `down()` ไม่ลบค่า enum เพราะ Postgres ไม่มี DROP VALUE (เหมือนตัวเดิม)
+2. **เลข timestamp ของ migration ชนกับไฟล์ที่มีอยู่:** `1796220000000-SalePayments.ts` (inventory sale payments สร้างเมื่อ 2026-12-25 11:59 ไม่ใช่งานนี้) ใช้เลข `1796220000000` เหมือนกัน จึงเปลี่ยนเลขของงานนี้เป็น `1796220500000` (enum) และ `1796221000000` (คอลัมน์/สิทธิ์) ไม่ได้แตะไฟล์ SalePayments
+3. **วิธีรัน migration ต้องใช้ `-t each`:** ทดสอบด้วย TypeORM CLI จริงบน scratch DB แล้ว
+   - `npm run migration:run` (ค่าเริ่มต้น ทุก migration อยู่ใน transaction เดียว) **ล้มเหลว**: `unsafe use of new value "fulfill" of enum type core.permission_action` และ rollback ทั้งหมด (Postgres ไม่ให้ใช้ค่า enum ใหม่ใน transaction เดียวกับที่เพิ่ม)
+   - `npm run migration:run -- -t each` **ผ่าน** ทุกตัว
+   - ดังนั้นตอนขึ้นระบบต้องรัน `npm run migration:run -- -t each` (หรือรันให้ migration enum commit ก่อน)
+4. **ใบ Cancelled ใน Dashboard:** นอกจากไม่นับในยอด Accepted / รายเดือน / Top customers / win rate แล้ว ยังไม่นับใน `countByStatus.accepted` และ `valueByStatus.accepted` (กราฟ Value by status) ด้วย เพื่อให้ตัวเลขในการ์ดกับกราฟตรงกัน ยังนับในจำนวนใบทั้งหมด (`count`) และเพิ่มตัวนับ `cancelledCount` ไปแสดงในคำอธิบายการ์ด Accepted value
+5. **การ์ดสถิติหน้า List:** กดการ์ดสถานะหลัก (Draft/Sent/…) จะล้างตัวกรองงานกลับเป็น All ส่วนกดการ์ด Completed/Cancelled จะล้างตัวกรองสถานะหลักกลับเป็น All เพื่อไม่ให้ตัวกรอง 2 ชุดซ้อนกันโดยไม่รู้ตัว
+6. **สิทธิ์ของ endpoint ใหม่:** ใช้ `@RequirePermission('sales.payment')` / `('sales.fulfill')` กับ PermissionGuard ที่ controller (สิทธิ์ตายตัว จึงใช้ decorator ได้ ต่างจาก `/status` ที่ต้องเช็กใน service)
+7. **Error code เพิ่ม 3 ตัวนอกจากที่สเปกยกตัวอย่าง:** `INVALID_PAYMENT_STATUS`, `INVALID_WORK_STATUS`, `CANCEL_REASON_TOO_LONG` (400) ส่วนผิดกฎสถานะตอบ 403: `QUOTATION_NOT_ACCEPTED`, `WORK_STATUS_FINAL`, `PAYMENT_NOT_COMPLETE` และ 400 `CANCEL_REASON_REQUIRED`
+
+#### รายการไฟล์ที่เปลี่ยนทั้งหมด
+
+**ems-backend (ใหม่ 3 ไฟล์)**
+1. `apps/ems-api/src/database/migrations/1796220500000-SalesPaymentFulfillActions.ts` — เพิ่มค่า enum `payment`, `fulfill`
+2. `apps/ems-api/src/database/migrations/1796221000000-QuotationPaymentWorkStatus.ts` — (เขียนไว้ก่อนหน้าในชื่อ `1796220000000-...` แล้วเปลี่ยนชื่อไฟล์/คลาสเป็น `QuotationPaymentWorkStatus1796221000000`) คอลัมน์ 7 ตัว, backfill ใบ Accepted เดิมเป็น unpaid/in_progress (ปิด trigger updated_at ระหว่าง backfill), CHECK 5 ตัว, permissions 2 ตัว (แก้เพิ่ม `v.action::core.permission_action`), ให้สิทธิ์บทบาทที่มีสิทธิ์ครบ, `down()`
+3. `apps/ems-api/src/modules/sales/quotations/dto/update-quotation-progress.dto.ts` — `UpdatePaymentStatusDto { paymentStatus }`, `UpdateWorkStatusDto { workStatus, reason? }`
+
+**ems-backend (แก้ไข)**
+4. `apps/ems-api/src/modules/sales/quotations/quotations.service.ts` (CRLF คงเดิม)
+   - เพิ่มค่าคงที่ `PAYMENT_STATUSES`, `CANCEL_REASON_MAX_LENGTH = 500`, `updaterName()`, `PROGRESS_COLUMNS`, `PROGRESS_JOINS` และ type `QuotationProgress`
+   - `findAllList`: เพิ่ม `paymentStatus`, `paymentStatusUpdatedAt`, `paymentStatusUpdatedByName`, `workStatus`, `workStatusUpdatedAt`, `workStatusUpdatedByName`, `cancelReason` และ LEFT JOIN ผู้เปลี่ยน (`core.users` + `core.user_profiles`, ชื่อ = ชื่อ-นามสกุล → nickname → users.name)
+   - `updateStatus`: ใน UPDATE เดิม ถ้าเป้าหมายคือ accepted ตั้ง `payment_status='unpaid'`, `work_status='in_progress'`, เวลา = now(), ผู้เปลี่ยน = `$3` (userId ที่เพิ่มเป็นพารามิเตอร์ที่ 3) กฎเดิมไม่เปลี่ยน
+   - เมธอดใหม่ `updatePaymentStatus`, `updateWorkStatus`, `assertJobOpen`, `changeProgress` (ล็อกแถวด้วย `SELECT ... FOR UPDATE` ในทรานแซกชัน แล้วส่งค่าปัจจุบันกลับ)
+   - `findOneDetailed` และ `createRevision` ไม่ได้แก้ (SELECT * ได้คอลัมน์ใหม่เอง, INSERT ของ revision ระบุคอลัมน์ชัดเจนจึงได้ NULL)
+5. `apps/ems-api/src/modules/sales/quotations/quotations.controller.ts` — import DTO ใหม่, เพิ่ม `PATCH sales/quotations/:id/payment-status` และ `PATCH sales/quotations/:id/work-status` (ตอบ `{ quotation }` หรือ 404)
+6. `apps/ems-api/src/modules/sales/reports/cost-profit-calculator.ts` — `RawQuotation.workStatus?`, `ReportQuotation.workStatus`, `acceptedQuotations` ไม่นับ `workStatus === 'cancelled'` (project / grand / twoTotals / Excel basis), `buildMonthlyCostProfitReport` ข้ามใบ cancelled
+7. `apps/ems-api/src/modules/sales/reports/cost-profit.service.ts` — `QuotationRow.work_status`, SELECT `q.work_status` ทั้ง 2 query (รายงานรายเดือนและรายงานหลัก), map เป็น `workStatus`
+8. `apps/ems-api/src/modules/sales/quotations/quotations.service.spec.ts` — ต่อท้าย test 12 ตัว (auto-set ตอน Accepted, กฎ endpoint ใหม่ทุกข้อ)
+9. `apps/ems-api/src/modules/sales/reports/cost-profit-calculator.spec.ts` — ต่อท้าย test 3 ตัว (ใบ cancelled แสดงแต่ไม่นับยอด, มีแต่ใบ cancelled → ยอดเป็น null, รายเดือนไม่นับ)
+
+**quotations/frontend (ใหม่ 2 ไฟล์)**
+10. `src/utils/quotationProgress.ts` — ตัวเลือก/ป้าย, `hasProgress`, `matchesProgressFilter`, `getProgressActions` (ซ่อน/ปิดปุ่มตามสิทธิ์และสถานะ พร้อมข้อความเหตุผล)
+11. `src/utils/quotationProgress.test.ts` — test 9 ตัว
+
+**quotations/frontend (แก้ไข)**
+12. `src/services/api.ts` (CRLF คงเดิม) — type `PaymentStatus`, `WorkStatus`, `QuotationProgress`, `CostProfitQuotation.workStatus?`, ฟังก์ชัน `updatePaymentStatus`, `updateWorkStatus`
+13. `src/pages/QuotationList.tsx` (CRLF คงเดิม)
+    - field ใหม่ใน type `Quotation`
+    - state `paymentFilter`, `workFilter`, `progressBusyId`, `progressError`, `cancelDraft`
+    - `updateStatus`: เมื่อเปลี่ยนเป็น accepted ใส่ unpaid / in_progress ในแถวทันที (ตรงกับที่ backend ทำ)
+    - handler ใหม่ `runProgressChange`, `handlePaymentChange`, `handleMarkCompleted` (window.confirm), `handleConfirmCancel` (บังคับเหตุผล + window.confirm)
+    - summary `completed` / `cancelled`; ตัวกรองใช้ `matchesProgressFilter`; dependency ของ effect รีเซ็ตหน้า, `clearFilters`, `hasFilters` รวมตัวกรองใหม่
+    - การ์ดสถิติ Completed / Cancelled, dropdown "All Payments" และ "All Jobs" ในแถบเครื่องมือ
+    - ป้ายเล็ก 2 อันใต้ป้ายสถานะหลัก (เฉพาะใบ Accepted)
+    - detail modal: ส่วน "Payment & job" (dropdown จ่ายเงิน, ป้ายงาน, ผู้เปลี่ยน · เวลา, เหตุผลยกเลิก, ปุ่ม Mark completed / Cancel job, ฟอร์มเหตุผล 500 ตัวอักษรพร้อมตัวนับ, ข้อความเหตุผลเมื่อไม่มีสิทธิ์หรือถูกล็อก, ข้อความ error)
+    - `openDetails` ล้าง `progressError` และ `cancelDraft`
+14. `src/pages/QuotationList.css` (CRLF) — ต่อท้ายสไตล์ส่วน payment / job (ตรวจแล้วว่าเนื้อหาเดิมทั้งไฟล์ไม่เปลี่ยน)
+15. `src/pages/QuotationView.tsx` (CRLF คงเดิม) — field `payment_status`, `work_status`, `cancel_reason`, ป้าย 2 อันข้างป้ายสถานะ, บรรทัด "Job cancelled: …", เปลี่ยนเป็น accepted แล้วใส่ unpaid / in_progress ทันที (แสดงอย่างเดียว ไม่มีปุ่มเปลี่ยน)
+16. `src/pages/QuotationView.css` (CRLF) — ต่อท้ายสไตล์ `.qv-progress-badge`, `.qv-cancel-reason` (ตรวจแล้วว่าเนื้อหาเดิมไม่เปลี่ยน)
+17. `src/pages/quotationDashboardData.ts` — `workStatus` / `work_status`, `isCancelledJob`, `cancelledCount`, ใบ cancelled ไม่นับใน countByStatus / valueByStatus / acceptedValue / monthly / topCustomers / win rate
+18. `src/pages/QuotationDashboard.tsx` — ข้อความใต้การ์ด Accepted value ("· N cancelled excluded") และ Win rate ("cancelled jobs excluded")
+19. `src/pages/quotationDashboardData.test.ts` — เพิ่ม test 3 ตัว (ไม่นับยอด/จำนวน, win rate, รายเดือนและ Top customers)
+20. `src/pages/CostAndProfitPage.tsx` (CRLF คงเดิม) — ป้าย "Job cancelled · not in totals" (ใช้ class `cp-chip-rejected` เดิม)
+
+**ไฟล์ชั่วคราว (นอกโปรเจกต์ ใน scratchpad):** `test-paywork-migration.ts`, `test-paywork-sql.ts`, `progress-spec-append.ts`, `progress.css`, `report-paywork.md`
+
+#### การทดสอบที่ทำจริง
+- **migration บน scratch DB `scratch_paywork_1798188829`** (จาก `database/schema_dump_70(with_data).sql`, restore error 0): รัน `up()` / `down()` ของคลาสจริง ผ่าน 21/21 ข้อ
+  - backfill: ใบ Accepted ได้ unpaid / in_progress, เวลา = accepted_at (หรือ updated_at ถ้าไม่มี), updated_at ไม่เปลี่ยน, ใบ draft เป็น NULL
+  - CHECK ปฏิเสธทุกกรณี: payment บนใบ draft, accepted ไม่มีสถานะ, ค่าผิด, completed ขณะ unpaid, cancelled ไม่มีเหตุผล / เหตุผลว่าง / เกิน 500 ตัวอักษร, มีเหตุผลขณะ in_progress
+  - กรณีถูกต้องผ่าน: cancelled เหตุผล 500 ตัวอักษร, completed เมื่อ paid_in_full, draft→accepted พร้อมสถานะ
+  - permissions 2 ตัวอยู่ใน module sales, ให้สิทธิ์ Admin ทั้ง 2 ตัว
+  - `down()` ลบคอลัมน์และ permissions ครบ
+- **TypeORM CLI จริงบน scratch DB `scratch_paywork_cli_1798189024`** (`DB_DATABASE` ชี้ scratch; ตรวจก่อนว่า dotenv ไม่ทับค่า): โหมดปกติล้ม (ข้อ 3 ด้านบน), `-t each` ผ่าน
+- **SQL จริงของ service บน scratch DB เดียวกัน** (สร้าง QuotationService / CostProfitService กับ DataSource ของ scratch): ผ่าน 14/14
+  - accept → unpaid / in_progress + ผู้ใช้
+  - ข้อผิดพลาด `QUOTATION_NOT_ACCEPTED`, `PAYMENT_NOT_COMPLETE`, `WORK_STATUS_FINAL` ×2
+  - deposit → paid → completed, cancel เก็บเหตุผลที่ trim แล้ว, id ไม่มีอยู่ → null
+  - findAllList / findOneDetailed มี field ใหม่พร้อมชื่อผู้เปลี่ยน
+  - Cost & Profit แสดงใบ cancelled พร้อม `workStatus` แต่ grand total = เฉพาะใบ completed, รายงานรายเดือนนับเฉพาะใบที่ไม่ cancelled
+  - หมายเหตุ: ครั้งแรกมี FAIL 2 ข้อจาก test script ของผมเอง (อ่าน `findOneDetailed` ผิดรูปแบบ และรอบสองมีใบจากรอบแรกปนอยู่) ตรวจกับค่าจริงในฐานข้อมูลแล้วว่าโค้ดถูก
+- **ลบ scratch DB ทั้ง 2 ตัวแล้ว** ตรวจว่าไม่มีฐานข้อมูลชื่อ `scratch_%` เหลือ (นับได้ 0)
+- `npx tsc -p tsconfig.json --noEmit` (ems-backend): ผ่าน
+- `quotations.service.spec.ts`: 75/75 ผ่าน (เดิม 63 + ใหม่ 12)
+- `cost-profit-calculator.spec.ts`: 33/33 ผ่าน (เดิม 30 + ใหม่ 3)
+- `npx tsc -b --noEmit` (quotations/frontend): ผ่าน
+- `npx vitest run`: 216 ผ่าน, ล้ม 2 ตัวเดิม (Labor/Labour ใน `quotationPdfConfig.test.ts` ซึ่งล้มอยู่ก่อนแล้ว ไม่เกี่ยวกับงานนี้)
+- eslint ไฟล์ frontend ที่แก้: เหลือ 4 error + 1 warning ทั้งหมดเป็นโค้ดเดิม (`set-state-in-effect` ที่ QuotationList.tsx บรรทัด 407, 500 และ QuotationView.tsx บรรทัด 316, 339, `exhaustive-deps` บรรทัด 340); บรรทัด 500 ผมแค่เพิ่ม dependency 2 ตัวใน effect เดิม
+- ไม่เคยรันอะไรกับ cirrus_db, ไม่ได้หยุดหรือรีสตาร์ต process ของผู้ใช้, ไม่ได้ใช้ git
+
+#### ตรวจหน้าจัดการสิทธิ์ของ EMS (แจ้งก่อน ไม่ได้แก้ ems-frontend)
+- `ems-frontend/src/pages/admin/RoleDetailPage.tsx` และ `hr-accounts/roles/_components/CreateRoleWizard.tsx` ดึงรายการจาก `/settings/permissions` แล้วจัดกลุ่มตาม module แบบอัตโนมัติ ส่วน entity ฝั่ง backend อ่าน `action` เป็น varchar
+- ดังนั้น `sales.payment` / `sales.fulfill` จะแสดงใต้ Sales เป็น "Payment" / "Fulfill" (ชื่อมาจาก action ขึ้นต้นตัวใหญ่) อยู่ท้ายรายการเพราะไม่อยู่ใน `ACTION_ORDER` เหมือน `revise`
+- ติ๊กให้บทบาทอื่นได้เลยโดยไม่ต้องแก้หน้านั้น (ยังไม่ได้เปิดดูหน้าจริงบนเบราว์เซอร์)
+
+#### สิ่งที่ยังไม่ได้ตรวจ
+- ยังไม่ได้เปิดหน้าเว็บจริงกด (List / modal / View / Dashboard / Cost & Profit) ตรวจแค่ type check, unit test และ SQL บน scratch DB
+- ยังไม่ได้ยิง HTTP จริงผ่าน controller (PermissionGuard + ValidationPipe `forbidNonWhitelisted` กับ DTO ใหม่)
+- eslint ฝั่ง ems-backend รันไม่ได้ (ไม่มีไฟล์ `eslint.config.*`)
+- ไม่ได้ทดสอบกับ production
+
+#### ปัญหาที่พบนอกคำสั่ง (แจ้งเท่านั้น ไม่ได้แก้)
+- `cost-control.service.ts` (Work Order cost control) ดึงใบเสนอราคาที่ผูกกับ work order โดยไม่ดูสถานะ จึงยังนับใบที่ Cancelled อยู่
+- `findAllList` ยังมี `LIMIT 200` (แจ้งไว้ก่อนแล้ว) หน้า List และ Dashboard จะเห็นแค่ 200 ใบล่าสุด รวมถึงการนับ Completed / Cancelled
+- Quotation PDF ไม่ได้แสดงสถานะใหม่ (ตามที่ตกลง)
+- ยังรอคำตอบเรื่อง Shipping Method 2 ข้อจากรอบก่อน (วิธีเก็บข้อมูล และชื่อ "Courier (Express)" ที่ทำให้วงเล็บซ้อนใน PDF)
+
+#### ลำดับขึ้นระบบ
+1. `npm run migration:run -- -t each` (ems-backend)
+2. ขึ้น ems-backend
+3. ขึ้น quotations frontend
+
+## 2026-12-25 15:48:42 (Asia/Bangkok, UTC+7)
+
+### เอกสารสเปก: สถานะการจ่ายเงิน และสถานะงาน (Completed / Cancelled) (ยังไม่มีการแก้โค้ด)
+
+**คำสั่ง:** เพิ่มสถานะการจ่ายเงิน (เปิดหลัง Accepted) และสถานะ Complete / Cancel ผู้ใช้ตอบคำถาม 3 รอบ (11 ข้อ) แล้วขอเอกสารสเปกก่อนลงมือ
+
+**สิ่งที่ทำ:**
+- สร้างไฟล์ใหม่ ``quotations/PAYMENT_WORK_STATUS_SPEC.md`` (ภาษาไทย, CRLF, 105 บรรทัด) ประกอบด้วย ข้อสรุปของผู้ใช้, ฐานข้อมูล (คอลัมน์ / CHECK / backfill / สิทธิ์ / down / แผนทดสอบบน scratch DB), backend (endpoint ใหม่ 2 ตัวและกฎ), Cost & Profit, frontend (List / modal / View / Dashboard), ลำดับการขึ้นระบบ, คำถามที่ยังค้าง 5 ข้อ และสิ่งที่อยู่นอกขอบเขต
+- ไม่ได้แก้โค้ด ไม่ได้สร้าง migration ไม่ได้แตะฐานข้อมูล
+
+**ข้อมูลที่ตรวจเพื่อใช้เขียนสเปก (อ่านอย่างเดียว):**
+- enum ``sales.quotation_status`` มี 5 ค่า (``schema_dump_70``) และ ``updateStatus()`` ล็อก accepted / rejected / expired เป็นสถานะสุดท้าย
+- มีตาราง ``sales.invoices`` / ``sales.payments`` และคอลัมน์ ``sales.quotations.converted_to_invoice_id`` (ผู้ใช้เลือกไม่ใช้)
+- ``cirrus_db`` บนเครื่อง (psql read-only):
+  - สิทธิ์ใน module ``sales`` มี action approve / create / delete / export / read / revise / update และ ``sales.reports.read`` อยู่ใน module ``sales_reports`` action ``payment`` และ ``fulfill`` จึงไม่ชน unique ``(module_id, action)``
+  - มี 14 บทบาทที่มีสิทธิ์ sales อย่างน้อยหนึ่งตัว
+- จุดรวมยอด accepted-only: ``cost-profit-calculator.ts`` (``acceptedQuotations``) และ ``quotationDashboardData.ts`` (acceptedValue, รายเดือน, top customers, win rate)
+
+**ขั้นถัดไป:** รอผู้ใช้ตรวจสเปกและตอบคำถามข้อ 6 ในเอกสาร
+
+## 2026-12-25 15:10:47 (Asia/Bangkok, UTC+7)
+
+### Quotation Dashboard: ตัดตัวเลือก/ตัวกรองสกุลเงินออก แสดงทุกใบเป็น THB
+
+**คำสั่ง:** "ใน dashboard แสดงแค่ THB ก็พอ หมายถึง แสดงทุกใบนั่นแหละ ไม่ต้องกรอง ไม่ต้องอะไรทั้งนั้น" (คำตอบของคำถามที่ผมถามเพื่อยืนยันความหมายของ "ตัดเรื่อง currency ออก")
+
+**ก่อนแก้:**
+- ``buildDashboard(rows, currency)`` กรองเฉพาะใบที่ ``currency`` ตรงกับสกุลที่เลือก ใบสกุลอื่นนับแค่ใน ``otherCurrencyCount``
+- หน้า dashboard มี dropdown "Currency" และข้อความ "Figures in … quotation(s) in other currencies are not included."
+- backend ``create()`` บันทึก ``currency`` เป็น ``'THB'`` ตายตัว
+
+**การเปลี่ยนแปลงทั้งหมด (สำรองไฟล์ไว้ใน scratchpad; ทุกไฟล์เป็น LF เหมือนเดิม):**
+1. ``quotations/frontend/src/pages/quotationDashboardData.ts``:
+   - ลบ ``currencyOf``, ``currenciesOf`` และช่อง ``otherCurrencyCount`` (ทั้งใน type ``DashboardData`` และค่าที่ส่งกลับ)
+   - ``buildDashboard`` ตัดพารามิเตอร์ ``currency`` (เหลือ ``rows, today, months``) และใช้ทุกแถว ตัวแปรภายในเปลี่ยนชื่อจาก ``inCurrency`` เป็น ``allRows``
+   - คอมเมนต์ของฟังก์ชันเปลี่ยนเป็น "Every quotation counts (no currency filter); figures are shown as THB."
+   - ช่อง ``currency`` ใน type ``DashboardQuotation`` คงไว้ (เป็นรูปข้อมูลจาก API)
+2. ``quotations/frontend/src/pages/QuotationDashboard.tsx``:
+   - ลบ import ``currenciesOf``, state ``currency``, ``currencies`` และ ``activeCurrency``
+   - เพิ่มค่าคงที่ ``DASHBOARD_CURRENCY = 'THB'`` พร้อมคอมเมนต์ 1 บรรทัด
+   - ``buildDashboard(rows)`` และ ``money`` ใช้ ``DASHBOARD_CURRENCY``
+   - ลบข้อความ "Figures in … not included." และ dropdown "Currency"
+   - คำอธิบายการ์ด "(… THB)" และ prop ``currency`` ของกราฟ 2 ตัวใช้ ``DASHBOARD_CURRENCY``
+3. ``quotations/frontend/src/pages/quotationDashboardData.test.ts`` (test เดิมล็อกพฤติกรรมกรองสกุลเงินไว้):
+   - ย้ายใบ USD ``u1`` ออกจากข้อมูลร่วม ค่าที่คาดของ test อื่นจึงเหมือนเดิม
+   - test "counts and sums only the chosen currency" เปลี่ยนชื่อเป็น "counts and sums every quotation" และตัดการเช็ก ``otherCurrencyCount``
+   - เพิ่ม test "does not filter by currency": ใส่ใบ USD แล้วต้องได้ count 10, acceptedValue 103499.3, accepted 4
+   - ตัดการเช็ก ``currenciesOf``
+   - การเรียก ``buildDashboard`` ตัดอาร์กิวเมนต์ ``'THB'``
+
+**การตรวจสอบที่ทำจริง:**
+- ``npx tsc -p tsconfig.app.json --noEmit``: exit 0 (ก่อนแก้ test พบ 4 error ใน test ที่อ้างของที่ถูกลบ ตามที่คาดไว้ แล้วแก้แล้ว)
+- ``quotationDashboardData.test.ts``: ผ่าน 7/7
+- ``npx vitest run``: ผ่าน 204 ไม่ผ่าน 2 (ทั้งหมด 206 ตัว) สองตัวที่ไม่ผ่านเป็นตัวเดิมเรื่อง Labor/Labour
+- ``npx eslint`` ของ 3 ไฟล์: ไม่มีปัญหาทั้งก่อนและหลังแก้ (เทียบด้วยไฟล์สำรองชั่วคราวแล้วลบ ตรวจแล้วว่าไม่มีไฟล์ ``zz_`` เหลือ)
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้า dashboard จริง
+
+## 2026-12-25 15:02:56 (Asia/Bangkok, UTC+7)
+
+### Dashboard: ตัวเลขย่อรองรับ M / B / T (เดิมมีแค่ K)
+
+**ที่มา:** กราฟ "Value by status" แสดงยอดรวมตรงกลางเป็น ``7009.4K`` ผู้ใช้ถามว่าทำไมไม่เป็น M แล้วสั่ง "แก้เลย ให้รองรับระดับสูงและต่ำกว่านั้นด้วย"
+
+**ต้นเหตุ:** ``formatCurrency(value, currency, { compact: true })`` ใน ``quotations/frontend/src/components/ui/admin-dashboard-cards.tsx`` มีแค่ระดับ K (หาร 1000 ทุกค่าตั้งแต่ 1,000 ขึ้นไป) จึงไม่มีทางขึ้นเป็น M ไม่ใช่เพราะยอดยังไม่ถึง
+
+**การเปลี่ยนแปลงทั้งหมด (ไฟล์เดียว ``admin-dashboard-cards.tsx``, LF เหมือนเดิม; สำรองไฟล์ไว้ใน scratchpad):**
+- ในบล็อก compact ของ ``formatCurrency``: แทนการหาร 1000 อย่างเดียว ด้วยตาราง ``K`` (1e3), ``M`` (1e6), ``B`` (1e9), ``T`` (1e12)
+  - เลือกหน่วยที่ใหญ่ที่สุดที่ค่ายังไม่ถึงหน่วยถัดไป
+  - ทศนิยมใช้กฎเดิมของ K (ลงตัวพอดีไม่มีทศนิยม ไม่ลงตัวมี 1 ตำแหน่ง)
+  - ถ้าปัดแล้วได้ 1000 ของหน่วยนั้น จะขึ้นหน่วยถัดไป (999,960 ได้ ``1.0M`` ไม่ใช่ ``1000.0K``)
+  - มีคอมเมนต์ 1 บรรทัด
+- ต่ำกว่า 1,000 และกรณีไม่ใช้ compact: ไม่เปลี่ยน (ยังใช้ ``Intl.NumberFormat`` เต็ม)
+- สัญลักษณ์สกุลเงินและเงื่อนไข ``>= 1000`` เดิมไม่เปลี่ยน
+- มีผลกับทุกจุดที่เรียก compact ในไฟล์นี้: แกนกราฟรายได้ (บรรทัด 801), ยอดรวมช่วงเวลา / ช่วงก่อน / ยอดสูงสุด (947, 954, 962) และยอดกลางกราฟวงกลม (1145)
+
+**การตรวจสอบที่ทำจริง:**
+- test ชั่วคราว (ลบแล้ว ตรวจแล้วว่าไม่มีไฟล์ ``zz_`` เหลือ) ด้วยสกุล THB:
+  - 0 → THB 0; 999 → THB 999; 999.5 → THB 999.50 (เหมือนเดิม)
+  - 1000 → 1K; 1500 → 1.5K; 12345 → 12.3K; 999949 → 999.9K; 999960 → 1.0M
+  - 1000000 → 1M; 7009400 → 7.0M; 7000000 → 7M; 12500000 → 12.5M
+  - 999999999 → 1.0B; 1000000000 → 1B; 2350000000 → 2.4B
+  - 1e12 → 1T; 4.2e12 → 4.2T; 5e15 → 5000T
+  - -1500 → -1.5K; -7009400 → -7.0M
+- ``npx tsc -p tsconfig.app.json --noEmit``: รอบแรก error TS6133 (พารามิเตอร์ ``unit`` ที่ไม่ได้ใช้ใน ``findIndex`` ของโค้ดที่เพิ่ม) แก้เป็น ``(_, i)`` แล้ว exit 0
+- ``npx eslint`` ของไฟล์นี้: เหมือนก่อนแก้ (1 "Cannot reassign variable after render completes", 4 react-refresh/only-export-components ซึ่งมีอยู่เดิม)
+- ``npx vitest run``: ผ่าน 203 ไม่ผ่าน 2 (ตอนนี้มี test ทั้งหมด 205 ตัว) สองตัวที่ไม่ผ่านเป็นตัวเดิมเรื่อง Labor/Labour
+
+**สิ่งที่ยังไม่ได้ตรวจ:** ยังไม่ได้ดูหน้าจอ dashboard จริง
+
+**ที่พบนอกคำสั่ง (รายงานเท่านั้น ไม่ได้แก้):**
+- ค่าติดลบของ USD/EUR/GBP แสดงสัญลักษณ์ก่อนเครื่องหมายลบ เช่น ``$-1.5K`` (พฤติกรรมเดิม)
+- THB ในแบบ compact ไม่มีสัญลักษณ์ ``฿`` (พฤติกรรมเดิม)
+
 ## 2026-12-25 11:35:03 (Asia/Bangkok, UTC+7)
 
 ### External Source: เพิ่ม dropdown "Shipping Method" และแสดงใน Quotation PDF
