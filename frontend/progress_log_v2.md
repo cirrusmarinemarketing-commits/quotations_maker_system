@@ -1,3 +1,32 @@
+## 2026-12-28 08:46:40 (Asia/Bangkok, UTC+7)
+
+### แก้ไข: หน้า Quotation List แสดงสถานะการจ่ายเงิน / สถานะงานเป็นคอลัมน์แยก
+
+คำสั่งผู้ใช้: "ตรงนี้แสดงเป็นคอลัมน์เพิ่มดีกว่า" (จากรูปที่ป้าย Unpaid / In progress อยู่ใต้ป้ายสถานะ) และเลือกแบบ "2 คอลัมน์" (Payment กับ Job แยกกัน วางต่อจาก Status ใบที่ยังไม่ Accepted แสดง —)
+
+#### รายการที่เปลี่ยนทั้งหมด
+1. `quotations/frontend/src/pages/QuotationList.tsx` (CRLF คงเดิม)
+   - หัวตารางจริง: เพิ่ม `<th>Payment</th>` และ `<th>Job</th>` ต่อจาก Status
+   - หัวตาราง skeleton (ตอนโหลด): เพิ่ม 2 หัวเดียวกัน และ cell skeleton 2 ช่อง (`quotation-skeleton-sm`)
+   - แถวข้อมูล: ลบกล่องป้าย `qt-progress-badges` ใต้ป้ายสถานะ แล้วเพิ่ม `<td>` 2 ช่อง ช่องแรกแสดงป้าย payment ช่องที่สองแสดงป้ายงาน ถ้าไม่ใช่ใบ Accepted ที่มีสถานะ แสดง `—` (`qt-progress-empty`)
+2. `quotations/frontend/src/pages/QuotationList.css` (CRLF คงเดิม)
+   - `.qt-list .quotation-table` `min-width` 900px → 1040px
+   - ความกว้างคอลัมน์จาก 7 เป็น 9 คอลัมน์: 12% / 15% / 17% / 9% / 12% / 9% / 9% / 10% / 7% (เดิม 15 / 20 / 24 / 11 / 13 / 10 / 7) และแก้คอมเมนต์บรรทัดนั้นให้ตรง
+   - ลบกฎ `.qt-list .qt-progress-badges` (ที่ผมเพิ่มในรอบก่อน ไม่มีใครใช้แล้ว)
+   - เพิ่มกฎ `.qt-list .qt-progress-empty { color: #CBD5E1; }`
+   - สีป้ายเดิม (`.qt-progress-badge.*`) ไม่เปลี่ยน
+
+ไม่ได้แก้ส่วนอื่น (ตัวกรอง, การ์ดสถิติ, detail modal, backend ไม่เปลี่ยน) สำเนาไฟล์ก่อนแก้อยู่ใน `%TEMP%\QuotationList.tsx.bak2` และ `%TEMP%\QuotationList.css.bak2`
+
+#### การตรวจ
+- `npx tsc -b --noEmit`: ผ่าน
+- `npx vitest run`: 216 ผ่าน ล้ม 2 ตัวเดิม (Labor/Labour ใน `quotationPdfConfig.test.ts` ไม่เกี่ยวกับงานนี้)
+- ตรวจแล้วว่าไม่มี selector แบบระบุตำแหน่งคอลัมน์ (`td:nth-child`) อื่นที่ต้องเลื่อนตาม มีแค่ `th:nth-child` ที่แก้แล้ว และ `:last-child` (คอลัมน์ Actions ยังเป็นคอลัมน์สุดท้าย)
+- ไม่ได้ใช้ git, ไม่ได้แตะฐานข้อมูล, ไม่ได้หยุด/รีสตาร์ต process ของผู้ใช้
+
+#### สิ่งที่ยังไม่ได้ตรวจ
+- ยังไม่ได้เปิดหน้าเว็บจริงดูว่าความกว้างคอลัมน์พอดีหรือไม่ (เช่น ยอด Total หลักแสน และปุ่ม Actions 2 ปุ่มในคอลัมน์ 7%) จอแคบกว่า 1040px ตารางจะเลื่อนแนวนอน
+
 ## 2026-12-25 16:10:30 (Asia/Bangkok, UTC+7)
 
 ### ลงมือทำ: สถานะการจ่ายเงิน และสถานะงาน (Completed / Cancelled) ตามสเปก `quotations/PAYMENT_WORK_STATUS_SPEC.md`

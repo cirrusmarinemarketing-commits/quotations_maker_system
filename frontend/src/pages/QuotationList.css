@@ -870,19 +870,21 @@
 /* ---------- Table ---------- */
 
 .qt-list .quotation-table {
-  min-width: 900px;
+  min-width: 1040px;
   table-layout: fixed;
   font-size: 14px;
 }
 
-/* 7 columns: Quotation / Customer / Job Description / Issue Date / Status / Total / Actions */
-.qt-list .quotation-table th:nth-child(1) { width: 15%; }
-.qt-list .quotation-table th:nth-child(2) { width: 20%; }
-.qt-list .quotation-table th:nth-child(3) { width: 24%; }
-.qt-list .quotation-table th:nth-child(4) { width: 11%; }
-.qt-list .quotation-table th:nth-child(5) { width: 13%; }
-.qt-list .quotation-table th:nth-child(6) { width: 10%; }
-.qt-list .quotation-table th:nth-child(7) { width: 7%; }
+/* 9 columns: Quotation / Customer / Job Description / Issue Date / Status / Payment / Job / Total / Actions */
+.qt-list .quotation-table th:nth-child(1) { width: 12%; }
+.qt-list .quotation-table th:nth-child(2) { width: 15%; }
+.qt-list .quotation-table th:nth-child(3) { width: 17%; }
+.qt-list .quotation-table th:nth-child(4) { width: 9%; }
+.qt-list .quotation-table th:nth-child(5) { width: 12%; }
+.qt-list .quotation-table th:nth-child(6) { width: 9%; }
+.qt-list .quotation-table th:nth-child(7) { width: 9%; }
+.qt-list .quotation-table th:nth-child(8) { width: 10%; }
+.qt-list .quotation-table th:nth-child(9) { width: 7%; }
 
 .qt-list .quotation-row-clickable {
   cursor: pointer;
@@ -2074,13 +2076,6 @@ a.quotation-more-item {
 .qt-list .qt-stat-work-completed span::before { background: #15803D; }
 .qt-list .qt-stat-work-cancelled span::before { background: #DC2626; }
 
-.qt-list .qt-progress-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 5px;
-}
-
 .qt-list .qt-progress-badge {
   display: inline-flex;
   align-items: center;
@@ -2105,6 +2100,10 @@ a.quotation-more-item {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
+}
+
+.qt-list .qt-progress-empty {
+  color: #CBD5E1;
 }
 
 .qt-list .qt-progress-meta {

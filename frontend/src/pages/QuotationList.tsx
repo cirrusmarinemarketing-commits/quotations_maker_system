@@ -841,6 +841,8 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
                   <th>Job Description</th>
                   <th>Issue Date</th>
                   <th>Status</th>
+                  <th>Payment</th>
+                  <th>Job</th>
                   <th className="quotation-table-number">Total</th>
                   <th><span className="quotation-visually-hidden">Actions</span></th>
                 </tr>
@@ -865,6 +867,12 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
                     </td>
                     <td>
                       <div className="quotation-skeleton quotation-skeleton-pill" />
+                    </td>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-sm" />
+                    </td>
+                    <td>
+                      <div className="quotation-skeleton quotation-skeleton-sm" />
                     </td>
                     <td className="quotation-table-number">
                       <div className="quotation-skeleton quotation-skeleton-md" />
@@ -939,6 +947,8 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
                     </button>
                   </th>
                   <th>Status</th>
+                  <th>Payment</th>
+                  <th>Job</th>
                   <th
                     className="quotation-table-number"
                     aria-sort={sortBy === 'total-asc' ? 'ascending' : sortBy === 'total-desc' ? 'descending' : 'none'}
@@ -1096,15 +1106,25 @@ function QuotationList({ onView, onCreate, onEdit, onDashboard, backToCirrusUrl,
                             ))}
                           </select>
                         </div>
-                        {hasProgress(quotation) && (
-                          <div className="qt-progress-badges">
-                            <span className={`qt-progress-badge payment-${quotation.paymentStatus}`}>
-                              {paymentStatusLabel(quotation.paymentStatus)}
-                            </span>
-                            <span className={`qt-progress-badge work-${quotation.workStatus}`}>
-                              {workStatusLabel(quotation.workStatus)}
-                            </span>
-                          </div>
+                      </td>
+
+                      <td>
+                        {hasProgress(quotation) ? (
+                          <span className={`qt-progress-badge payment-${quotation.paymentStatus}`}>
+                            {paymentStatusLabel(quotation.paymentStatus)}
+                          </span>
+                        ) : (
+                          <span className="qt-progress-empty">—</span>
+                        )}
+                      </td>
+
+                      <td>
+                        {hasProgress(quotation) ? (
+                          <span className={`qt-progress-badge work-${quotation.workStatus}`}>
+                            {workStatusLabel(quotation.workStatus)}
+                          </span>
+                        ) : (
+                          <span className="qt-progress-empty">—</span>
                         )}
                       </td>
 
